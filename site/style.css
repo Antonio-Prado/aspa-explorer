@@ -387,6 +387,8 @@ td.rir { color: var(--ink-2); white-space: nowrap; }
 .credits a img[src*="stayrtr"] { padding: 0; }
 /* the flag of the country where an AS is registered, in front of the name of the country or of the AS number (asnames.js) */
 .flag { display: inline-block; width: 1.25em; height: 0.9375em; margin-right: 0.4em; vertical-align: -0.1em; border-radius: 2px; box-shadow: 0 0 0 1px var(--ring); object-fit: cover; }
+/* a few ASes side by side in a cell, each with its flag: a flag never parts from its number at the end of a line */
+.aslist > span { white-space: nowrap; }
 @media (max-width: 760px) {
   .toc ol { columns: 1; }
   .toc-groups { grid-template-columns: 1fr; }

@@ -86,9 +86,13 @@ test('the clique and the exchange points come from the header of the CAIDA file'
   assert.deepEqual(h, { clique: [174, 209, 3356], ixp: [1200, 4635] });
   assert.deepEqual(parseCaidaHeader('1|2|-1|bgp\n'), { clique: [], ixp: [] });
 });
-test('the country and registry of the ASes seen, in one small object', () => {
-  const where = registry(parseDelegated(delegated, 'ripe'));
-  assert.deepEqual(registryDoc(new Set([137, 1103, 2002, 99999]), where), { 137: 'ITr', 1103: 'NLr', 2002: 'EUr' });
+test('the country and registry of every AS number that a registry gave out, seen in BGP or not, in one object', () => {
+  const doc = registryDoc(parseDelegated(delegated, 'ripe'));
+  for (const [as, value] of [[137, 'ITr'], [1103, 'NLr'], [2002, 'EUr']]) assert.equal(doc[as], value);
+  assert.equal(doc[99999], undefined);                                         // in no line of the file
+  assert.equal(Object.keys(doc).length, parseDelegated(delegated, 'ripe').reduce((n, r) => n + r.end - r.start + 1, 0));
+  // a block of numbers gives every number of it, and where two lines overlap the first one stays
+  assert.deepEqual(registryDoc([{ start: 10, end: 12, cc: 'IN', rir: 'apnic' }, { start: 12, end: 13, cc: 'JP', rir: 'apnic' }]), { 10: 'INp', 11: 'INp', 12: 'INp', 13: 'JPp' });
 });
 test('the providers of each AS, inverted from the customers of each provider', () => {
   const customers = parseRelationships('# a comment\n174|3333|-1|bgp\n3356|3333|-1|bgp\n3356|174|0|bgp\n3356|65000|-1|bgp\n174|65000|-1|bgp\n');

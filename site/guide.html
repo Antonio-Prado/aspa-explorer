@@ -23,16 +23,16 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/style.css?v=1.114.1">
-<script src="/status-checks.js?v=1.114.1" defer></script>
-<script src="/asnames.js?v=1.114.1" defer></script>
-<script src="/footer.js?v=1.114.1" defer></script>
+<link rel="stylesheet" href="/style.css?v=1.114.2">
+<script src="/status-checks.js?v=1.114.2" defer></script>
+<script src="/asnames.js?v=1.114.2" defer></script>
+<script src="/footer.js?v=1.114.2" defer></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to main content</a>
 <header class="wrap masthead">
   <div class="top">
-    <p class="back"><a class="brandlink" href="/" title="Back to ASPA Explorer"><img class="brand" src="/img/logo-mark.svg?v=1.114.1" alt="" width="40" height="40"><span>ASPA Explorer</span></a></p>
+    <p class="back"><a class="brandlink" href="/" title="Back to ASPA Explorer"><img class="brand" src="/img/logo-mark.svg?v=1.114.2" alt="" width="40" height="40"><span>ASPA Explorer</span></a></p>
     <nav class="topnav" aria-label="Main"><a class="sect a-look" href="/network.html">Look up</a><a class="sect a-adopt" href="/statistics.html">Adoption</a><a class="sect a-now" href="/now.html">Right now</a><a class="sect a-inc" href="/incidents.html">Incidents</a><a class="minor" href="/guide.html" aria-current="page">Guide</a><a class="minor" href="/examples.html">Examples</a><a class="minor" href="/api.html">API</a><a class="minor" href="/status.html">Status</a></nav>
   </div>
   <h1>Guide</h1>
@@ -226,7 +226,7 @@
     </dl>
     <p>Hover over a bar or column, or move the keyboard focus onto it, to see the exact value in a tooltip.</p>
     <h3 id="trends">Networks with an ASPA over time</h3>
-    <p>A chart on the Adoption page of how many networks have an ASPA, month by month since the first one, for all of them, for each RIR or for a country (where the AS number was registered; an ASPA of a network that is not seen in BGP counts as unknown). The numbers are replayed from the events of the history and rebuilt once a day (<a href="/api/v1/trends.json">/api/v1/trends.json</a>). Under the chart is the HTML to show the same chart on another page: <code>/embed.html?country=IT</code> or <code>/embed.html?rir=ripe</code> in an iframe. The menu lists every RIR, AFRINIC included; the line of a RIR with no ASPA yet runs along zero.</p>
+    <p>A chart on the Adoption page of how many networks have an ASPA, month by month since the first one, for all of them, for each RIR or for a country (where the AS number was registered, seen in BGP or not; an ASPA of a number that no registry lists as allocated counts as unknown). The numbers are replayed from the events of the history and rebuilt once a day (<a href="/api/v1/trends.json">/api/v1/trends.json</a>). Under the chart is the HTML to show the same chart on another page: <code>/embed.html?country=IT</code> or <code>/embed.html?rir=ripe</code> in an iframe. The menu lists every RIR, AFRINIC included; the line of a RIR with no ASPA yet runs along zero.</p>
 
     <h3 id="adoption">Adoption</h3>
     <p>Then who has an ASPA and who has not. The base is the set of networks (ASes) that the RIPE RIS collectors see in BGP; <em>coverage</em> is the share of them with a valid ASPA. It is shown:</p>
@@ -470,7 +470,7 @@
 
     <p><strong>A quick look at any AS.</strong> On the Look up page and the Adoption page, a click on an AS number, in a table, a list of providers or a path, opens a small window with what the site knows about it: whether it publishes an ASPA and with which providers, how many ASPAs name it as a provider, whether the route collectors see it, the findings on its ASPA and its last change, with a link to its page. The AS numbers in the window open the next one. Escape closes it; a click with Ctrl, Cmd or Shift goes straight to the page of the AS, as before. The window asks this site for one small file (<code>/api/v1/as/&lt;number&gt;</code>) and nothing else.</p>
     <p><strong>The name of an AS.</strong> Rest the pointer on an AS number, or reach it with the keyboard, and its name in the registry of its RIR shows as a tooltip (for instance <em>AS41327: FIBERTELECOM-AS Fiber Telecom S.p.A.</em>). The name comes from RIPEstat: the page asks for it only for the ASes you look at, once in a visit, and this sends the AS number to RIPEstat. Thanks to Leo Vegoda of PeeringDB for suggesting it.</p>
-    <p><strong>The flag of an AS.</strong> A small flag says where an AS is registered: next to its name in the tooltip, in the answer at the top of the page of an AS (<em>registered in Italy</em>), in the <em>AS</em> column of the RTR caches and next to the countries of the Adoption page. The country is the one of the delegation files of the five registries (<a href="/api/v1/asn-registry.json">/api/v1/asn-registry.json</a>): it is where the number was registered, not where the network works, and a network of many countries has one flag. A registration with no country (unknown, or the Asia-Pacific region as a whole) has no flag. The flags are drawings of this site, the same on every system, from <a href="https://github.com/lipis/flag-icons" target="_blank" rel="noopener">flag-icons<span class="sr-only"> (opens in a new tab)</span></a> (MIT licence).</p>
+    <p><strong>The flag of an AS.</strong> A small flag says where an AS is registered: next to its name in the tooltip, in the answer at the top of the page of an AS (<em>registered in Italy</em>), in front of every AS that stands on its own in a table or a list (not the ASes written inside a sentence or an AS path) and next to the countries of the Adoption page. The country is the one of the delegation files of the five registries (<a href="/api/v1/asn-registry.json">/api/v1/asn-registry.json</a>, every number that they list as allocated or assigned, seen in BGP or not): it is where the number was registered, not where the network works, and a network of many countries has one flag. A registration with no country (unknown, or the Asia-Pacific region as a whole) has no flag, and neither has a number that no registry has given out. The flags are drawings of this site, the same on every system, from <a href="https://github.com/lipis/flag-icons" target="_blank" rel="noopener">flag-icons<span class="sr-only"> (opens in a new tab)</span></a> (MIT licence).</p>
   </section>
 
   <section aria-labelledby="trouble">

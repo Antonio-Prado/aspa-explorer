@@ -5,7 +5,8 @@
 //   node scripts/build-trends.mjs OUT_FILE [REGISTRY_FILE]
 //
 // Environment: TRENDS_EVENTS, the URL or file of events.json (default the one of the public project, history branch).
-// The registry (asn-registry.json) lists only the ASes seen in BGP: a customer that is not in it counts as unknown.
+// The registry (asn-registry.json) lists every AS number that a registry has allocated or assigned: a customer that is not in it
+// (a number that is private, reserved, available or in no delegation file) counts as unknown.
 import { readFile, writeFile, rename } from 'node:fs/promises';
 import { join } from 'node:path';
 

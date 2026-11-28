@@ -9,6 +9,18 @@ A few numbers were deployed and folded into the next release without a tag of th
 
 ## [Unreleased]
 
+## [1.114.2] - 2026-11-28
+
+### Fixed
+
+- The table of *Validators compared* (Right now) wrote the providers of each validator as one piece of text, so they had neither a flag nor a name of their own: each provider is an element now, with the flag of the country where it is registered.
+- An AS that is not seen in BGP had no flag anywhere: `/api/v1/asn-registry.json` listed only the ASes in the tables of the RIPE RIS collectors, and about one AS in eleven with an ASPA is not there. The file now has every AS number that the five registries list as allocated or assigned (about 123,000, from about 88,000), so the flag depends only on the registration. For the same reason the chart of the ASPAs over time by RIR and country (`/api/v1/trends.json`) no longer counts the ASPA of a network that is not seen in BGP as *unknown*: it is counted where its number was registered, and *unknown* is left to the numbers that no registry has given out. The file is rebuilt once a day.
+- The description of `/api/v1/asn-registry.json` in the OpenAPI schema said that a value is a pair of registry and country: it is the country code and one letter for the registry, as in `NLr`.
+
+### Changed
+
+- The Incidents page says where its classes and types come from, above the table *By type of incident*: the taxonomy of the survey of Servillo and others (IEEE Communications Surveys & Tutorials, 2026), with its DOI and the links to the parts of the guide that explain each type and say which ones the detectors observe. The full reference was only in the guide.
+
 ## [1.114.1] - 2026-11-28
 
 ### Fixed

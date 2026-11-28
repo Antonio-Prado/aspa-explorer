@@ -103,15 +103,16 @@ export function providersOf(customers) {
   return out;
 }
 
-// The country and the registry of every AS seen in BGP, in one small object: AS number -> "NLr" (the country
-// and one letter for the registry: r RIPE NCC, a ARIN, p APNIC, l LACNIC, f AFRINIC). The page uses it to
-// tell which networks a route goes through are registered in another country.
+// The country and the registry of every AS number that a registry has allocated or assigned, in one object: AS number ->
+// "NLr" (the country and one letter for the registry: r RIPE NCC, a ARIN, p APNIC, l LACNIC, f AFRINIC). The pages use it for
+// the flag next to an AS and to tell which networks a route goes through are registered in another country, and the trends
+// to count the ASPAs by registry and country. Every number, not only the ones seen in BGP: many ASes with an ASPA are
+// not in the tables of the collectors, and they have a country all the same. `ranges` is what parseDelegated returns.
 export const RIR_LETTER = { ripe: 'r', arin: 'a', apnic: 'p', lacnic: 'l', afrinic: 'f' };
-export function registryDoc(seen, where) {
+export function registryDoc(ranges) {
   const asns = {};
-  for (const a of seen) {
-    const w = where(a);
-    if (w) asns[a] = w.cc + RIR_LETTER[w.rir];
+  for (const r of [...ranges].sort((a, b) => a.start - b.start)) {
+    for (let a = r.start; a <= r.end; a++) if (!(a in asns)) asns[a] = r.cc + RIR_LETTER[r.rir];
   }
   return asns;
 }
@@ -292,7 +293,7 @@ async function main() {
   await writeFile(tmp, JSON.stringify(doc) + '\n');
   await rename(tmp, outFile);
   const regFile = join(outFile, '..', 'asn-registry.json');
-  await writeFile(`${regFile}.tmp`, JSON.stringify({ generated: doc.generated, asns: registryDoc(seen, registry(ranges)) }) + '\n');
+  await writeFile(`${regFile}.tmp`, JSON.stringify({ generated: doc.generated, asns: registryDoc(ranges) }) + '\n');
   await rename(`${regFile}.tmp`, regFile);
   const relFile = join(outFile, '..', 'relations.json');
   await writeFile(`${relFile}.tmp`, JSON.stringify({ generated: doc.generated, source: `CAIDA AS Relationships, serial-2, ${caida.date}`, serial: caida.date, providers: providersOf(rel) }) + '\n');

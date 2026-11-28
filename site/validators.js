@@ -19,9 +19,14 @@
     return n;
   }
   const when = (iso) => (iso ? new Date(iso).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }) + ' UTC' : 'unknown');
+  // The providers that a validator has for a customer: the first four, each an element of its own (so that it gets its flag
+  // and its name, as every AS that stands alone on a page), and how many more.
   const list = (ps) => {
     if (!ps) return el('span', { class: 'muted', text: 'not listed' });
-    return el('span', { class: 'mono', text: ps.length > 4 ? `${ps.slice(0, 4).join(' ')} +${ps.length - 4}` : ps.join(' ') });
+    const kids = [];
+    for (const p of ps.slice(0, 4)) kids.push(kids.length ? ' ' : null, el('span', { 'data-asn': /^AS[1-9]\d*$/.test(p) ? p.slice(2) : null, text: p }));
+    if (ps.length > 4) kids.push(` +${ps.length - 4}`);
+    return el('span', { class: 'mono aslist' }, ...kids);
   };
 
   async function main() {
