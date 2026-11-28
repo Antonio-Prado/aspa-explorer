@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "ASPA Explorer API",
-    "version": "1.113.4",
+    "version": "1.114.0",
     "description": "ASPA objects validated by Routinator at rpki.ping6.it, their history and quality, for any AS. Open data, read-only, no key. Best effort, with no guarantee of any kind: the data can be late, incomplete or wrong, and whoever uses it is expected to check it on their own.",
     "contact": {
       "email": "antonio.prado@dei.unipd.it"
@@ -2382,7 +2382,7 @@
       "get": {
         "operationId": "getRtrByCacheBaselineJson",
         "summary": "The baseline of the anomaly detector of one RTR monitor",
-        "description": "The snapshot that RAVEN's rtr monitor saves every few minutes: the windows of the six measures (interval since the previous sync, duration, VRPs and ASPAs announced and withdrawn) that the detector compares each sync with.",
+        "description": "The snapshot that RAVEN's rtr monitor saves every few minutes: the windows of the six measures (time between two changes of the serial, duration of a sync, VRPs and ASPAs announced and withdrawn) that the detector compares each sync with.",
         "parameters": [
           {
             "name": "cache",

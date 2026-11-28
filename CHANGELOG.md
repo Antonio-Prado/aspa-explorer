@@ -9,6 +9,12 @@ A few numbers were deployed and folded into the next release without a tag of th
 
 ## [Unreleased]
 
+## [1.114.0] - 2026-11-28
+
+### Changed
+
+- The anomalies of the RTR sessions follow RAVEN 0.5.0, which no longer scores the time since the previous sync: a cache decides by itself how soon it is asked again, so that time said little about its data. It scores the time between two changes of the serial in the same session instead (`serial_change_interval_ns` in the telemetry). The *RTR caches* tab names the new measure in the table of the anomalies; the anomalies written before keep the old one. The alerts leave the new measure out: it is known only when the serial moves again, so it says that a stall is over, and a serial that stands still for three hours is already told once while it lasts. With it goes the floor of half an hour between syncs, which no new anomaly can cross. The guide, the README and the description of the baseline in the API say the same.
+
 ## [1.113.4] - 2026-11-28
 
 ### Changed

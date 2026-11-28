@@ -8,7 +8,7 @@
   const { el, fmt, when, lineChart } = window.AspaUI;
   const A = window.AspaRtrAnomaly;
   const WHAT = {
-    interval_since_ns: 'the time since the previous sync', sync_duration_ns: 'the duration of the sync',
+    interval_since_ns: 'the time since the previous sync', serial_change_interval_ns: 'the time between two changes of the serial', sync_duration_ns: 'the duration of the sync',
     vrp_announced: 'the VRPs announced', vrp_withdrawn: 'the VRPs withdrawn', aspa_announced: 'the ASPAs announced', aspa_withdrawn: 'the ASPAs withdrawn',
     correlated: 'several measures at once', protocol_error: 'records against the protocol', data_stale: 'data unchanged for longer than usual', data_regressed: 'back to data served before', reset: 'the session was reset', error: 'an error in the session', disconnected: 'the session dropped', cache_not_ready: 'the cache was not ready',
   };

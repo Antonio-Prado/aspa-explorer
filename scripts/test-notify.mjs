@@ -17,7 +17,7 @@ import { checkReport, shell, headTags, newId, ID_RE, LIMITS, legacyIdOk, LEGACY_
 import { watchStatus, describeStatusEvent, statusSubject, MONITOR } from '../notifier/status.mjs';
 import { makeVerifier, MAX_PATH, MAX_TEXT } from '../notifier/verify.mjs';
 import { watchRtr, describeRtrEvent, describeRtrEvents, rtrSubject, MAX_LINES, worthTelling } from '../notifier/rtr.mjs';
-import { APART_AFTER } from '../notifier/rtr.mjs';
+import { APART_AFTER, WHAT as RTR_WHAT } from '../notifier/rtr.mjs';
 import { contactTopic, contactCaches, forContact, periodOf, describeContactEvent, describeContactEvents, contactSubject, CONTACT_A_DAY } from '../notifier/rtr.mjs';
 import { run as contactRun } from '../notifier/contact.mjs';
 
@@ -1208,6 +1208,15 @@ await test('rtr: a statistical anomaly is told only above its median and, for th
   assert.deepEqual(q1.events.map((e) => e.cache_id), ['routinator']);                                       // muted on the cache that says so only
   const slow = worthTelling({ ...fort, z: { interval_since_ns: -5, sync_duration_ns: 50 }, raw: { interval_since_ns: 300e9, sync_duration_ns: 45e9 } });
   assert.equal(slow.trigger, 'sync_duration_ns');                                                           // told on the measure that counts
+  // the time between two changes of the serial (RAVEN from 0.5.0) is shown on the page and never told: alone, without z scores, and
+  // next to measures that do not count; an anomaly that has it next to a measure that counts is told on that one
+  const serialLate = { at: '2026-11-28T20:10:00Z', severity: 'high', category: 'statistical', trigger: 'serial_change_interval_ns', z: { serial_change_interval_ns: 14.2 }, raw: { serial_change_interval_ns: 7200e9, sync_duration_ns: 8e8, vrp_announced: 12, vrp_withdrawn: 3, aspa_announced: 0, aspa_withdrawn: 0 } };
+  assert.equal(worthTelling(serialLate), null);
+  assert.equal(worthTelling({ ...serialLate, z: {} }), null);
+  assert.equal(worthTelling({ ...serialLate, trigger: 'serial_change_interval_ns+sync_duration_ns', severity: 'medium', z: { serial_change_interval_ns: 4.1, sync_duration_ns: 3.8 }, raw: { ...serialLate.raw, sync_duration_ns: 3e9 } }), null);
+  const lateAndSlow = worthTelling({ ...serialLate, z: { serial_change_interval_ns: 14.2, sync_duration_ns: 50 }, raw: { ...serialLate.raw, sync_duration_ns: 45e9 } });
+  assert.equal(lateAndSlow.trigger, 'sync_duration_ns');
+  assert.ok(RTR_WHAT.serial_change_interval_ns);                                                            // a message has words for it
   assert.equal(worthTelling({ ...fort, trigger: 'correlated', severity: 'medium', z: { vrp_announced: 3.6, sync_duration_ns: 3.9 }, raw: { vrp_announced: 300, sync_duration_ns: 3e9 } }), null);
   const vrp = { at: fort.at, severity: 'high', category: 'statistical', trigger: 'vrp_announced', z: { vrp_announced: 161.2 }, raw: { vrp_announced: 1200 } };
   assert.equal(worthTelling(vrp), vrp);

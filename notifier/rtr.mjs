@@ -3,7 +3,8 @@
 // with a detector that compares each sync with the ones before it). Each anomaly is announced once, to the subscribers of the status alerts
 // (the topic "status"); the first poll only takes note of what is already in the file. With several caches, each is watched on its own.
 export const WHAT = {
-  interval_since_ns: 'the time since the previous sync', sync_duration_ns: 'the duration of the sync',
+  interval_since_ns: 'the time since the previous sync', serial_change_interval_ns: 'the time between two changes of the serial',
+  sync_duration_ns: 'the duration of the sync',
   vrp_announced: 'the number of VRPs announced', vrp_withdrawn: 'the number of VRPs withdrawn',
   aspa_announced: 'the number of ASPAs announced', aspa_withdrawn: 'the number of ASPAs withdrawn',
   correlated: 'several measures of the sync at once',
@@ -28,6 +29,10 @@ const at = (a) => Date.parse(a && a.at);
 // so a cache that syncs every 600 s to the millisecond scored -90000 for a sync 9 s after the previous one and 341 for one of 0.7 s;
 // later versions score the upper tail only, with a minimum deviation for each measure, and the floors here are the policy of the alerts.
 export const FLOOR = { interval_since_ns: 1800e9, sync_duration_ns: 10e9, vrp_announced: 1000, vrp_withdrawn: 1000, aspa_announced: 20, aspa_withdrawn: 20 };
+// The time between two changes of the serial (RAVEN from 0.5.0, which scores it in place of the time since the previous sync: the
+// cache itself decides how soon it is asked again) is shown on the page and never told. It is known only when the serial moves again,
+// so it says that a stall is over, and the stall is told once while it lasts (the serial that stands still, watchRtr).
+export const PAGE_ONLY = ['serial_change_interval_ns'];
 // A sync that brought nothing (no VRP and no ASPA announced or withdrawn) and came late is the refresh timer of a cache with nothing
 // new to say: a cache whose serial stands still is asked again only when its refresh interval ends, an hour on some. That is the
 // stall, which is told once when the serial has stood still for hours, not a fault of its own every hour for as long as it lasts.
@@ -43,7 +48,7 @@ const changed = (a, k) => {
 };
 function counts(a, k, muted) {
   const z = a.z && a.z[k], v = changed(a, k);
-  if (muted.includes(k) || (k === 'interval_since_ns' && empty(a))) return false;
+  if (muted.includes(k) || PAGE_ONLY.includes(k) || (k === 'interval_since_ns' && empty(a))) return false;
   return Number.isFinite(z) && z > 0 && (!(k in FLOOR) || (Number.isFinite(v) && v >= FLOOR[k]));
 }
 // the anomaly as it should be told (its trigger the strongest measure that counts), or null when it is not worth a message
@@ -59,7 +64,7 @@ export function worthTelling(a, muted = []) {
   if (!keep.length) {
     // an anomaly without z scores (an older file) is judged on its trigger's value alone
     const v = changed(a, a.trigger);
-    return !Object.keys(z).length && !muted.includes(a.trigger) && !(a.trigger === 'interval_since_ns' && empty(a)) && (!(a.trigger in FLOOR) || (Number.isFinite(v) && v >= FLOOR[a.trigger])) ? a : null;
+    return !Object.keys(z).length && !muted.includes(a.trigger) && !PAGE_ONLY.includes(a.trigger) && !(a.trigger === 'interval_since_ns' && empty(a)) && (!(a.trigger in FLOOR) || (Number.isFinite(v) && v >= FLOOR[a.trigger])) ? a : null;
   }
   return keep.includes(a.trigger) ? a : { ...a, trigger: keep[0] };
 }
