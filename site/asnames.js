@@ -130,7 +130,8 @@
   // link to the page of an AS whose text is the number, an element with data-asn. It is put once, when the element comes
   // into the page, from the same file of the registries. No flag for an AS written inside a sentence (it is plain text),
   // for the ASes of a chart or of the graph (SVG), for AS0 and for an AS that is in no registry, for an element marked
-  // data-noflag, and in a row of a table that shows the flag of a country already.
+  // data-noflag, and in a row of a table that shows the flag of a country already (a flag that stands on its own in the row:
+  // the flags of the other ASes of the row are inside their elements, and do not count).
   const AS_ALONE = /^\s*AS([1-9]\d{0,9})\s*$/;
   function flagOn(e) {
     if (e.dataset.flag || e.closest('svg, .as-tip, [data-noflag], [contenteditable]')) return;
@@ -142,7 +143,7 @@
     countryOf(m[1]).then((cc) => {
       if (!cc || !e.isConnected) return;
       const row = e.closest('tr');
-      if (row && [...row.querySelectorAll('img.flag')].some((f) => !e.contains(f))) return;
+      if (row && [...row.querySelectorAll('img.flag')].some((f) => !f.closest('[data-flag]'))) return;
       const f = flagEl(cc);
       if (f) e.prepend(f);
     });

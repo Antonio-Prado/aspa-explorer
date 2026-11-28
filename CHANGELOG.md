@@ -9,6 +9,13 @@ A few numbers were deployed and folded into the next release without a tag of th
 
 ## [Unreleased]
 
+## [1.114.1] - 2026-11-28
+
+### Fixed
+
+- In a table with several ASes in a row (the valleys seen now on the page of a network, for instance) only the first AS of the row had the flag of the country where it is registered: the rule that leaves the ASes without a flag in a row that shows the flag of a country took the flag of the first AS for one. Every AS of the row has its flag now.
+- In the graph of the neighbourhood of a network, the box of the network itself did not show its name under the pointer, as the boxes of its neighbours do.
+
 ## [1.114.0] - 2026-11-28
 
 ### Changed

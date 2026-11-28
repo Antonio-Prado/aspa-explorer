@@ -83,7 +83,9 @@
       'seen-provider': 'seen in the routes, looks like a provider, not in the ASPA', 'seen-weak': 'seen in the routes', seen: 'seen in the routes' };
     for (const n of lay.nodes) {
       const link = n.kind !== 'more' && n.kind !== 'center' && href && href(n.id);
-      const box = svg(link ? 'a' : 'g', link ? { href: link, class: `node n-${n.kind}`, 'aria-label': `${n.label}, ${ROLE[n.kind]}` } : { class: `node n-${n.kind}` });
+      // the AS of the page is not a link: data-asn lets the box with the name of an AS (asnames.js) find it under the pointer
+      const own = n.kind === 'center' && /^AS[1-9]\d{0,9}$/.test(String(n.id)) ? { 'data-asn': String(n.id).slice(2) } : {};
+      const box = svg(link ? 'a' : 'g', link ? { href: link, class: `node n-${n.kind}`, 'aria-label': `${n.label}, ${ROLE[n.kind]}` } : { class: `node n-${n.kind}`, ...own });
       box.append(svg('rect', { x: n.x - n.w / 2, y: n.y - n.h / 2, width: n.w, height: n.h, rx: 7 }), svg('text', { x: n.x, y: n.y + 5, 'text-anchor': 'middle' }, n.label));
       g.append(box);
     }
