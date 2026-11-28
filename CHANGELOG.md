@@ -9,6 +9,12 @@ A few numbers were deployed and folded into the next release without a tag of th
 
 ## [Unreleased]
 
+## [1.113.4] - 2026-11-28
+
+### Changed
+
+- The False positives page says when its data were collected, in one place under the question: the days of the table dumps, the day up to which the history of the ASPAs was followed, the files of CAIDA, the day of the copies of the routing registries, and the day the figures were computed. The days of the dumps were inside the description of the method, and the other dates were not on the page.
+
 ## [1.113.3] - 2026-11-26
 
 ### Changed

@@ -23,16 +23,16 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/style.css?v=1.113.3">
-<script src="/false-positives.js?v=1.113.3" defer></script>
-<script src="/status-checks.js?v=1.113.3" defer></script>
-<script src="/footer.js?v=1.113.3" defer></script>
+<link rel="stylesheet" href="/style.css?v=1.113.4">
+<script src="/false-positives.js?v=1.113.4" defer></script>
+<script src="/status-checks.js?v=1.113.4" defer></script>
+<script src="/footer.js?v=1.113.4" defer></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to main content</a>
 <header class="wrap masthead">
   <div class="top">
-    <p class="back"><a class="brandlink" href="/" title="Back to ASPA Explorer"><img class="brand" src="/img/logo-mark.svg?v=1.113.3" alt="" width="40" height="40"><span>ASPA Explorer</span></a></p>
+    <p class="back"><a class="brandlink" href="/" title="Back to ASPA Explorer"><img class="brand" src="/img/logo-mark.svg?v=1.113.4" alt="" width="40" height="40"><span>ASPA Explorer</span></a></p>
     <nav class="topnav" aria-label="Main"><a class="sect a-look" href="/network.html">Look up</a><a class="sect a-adopt" href="/statistics.html">Adoption</a><a class="sect a-now" href="/now.html">Right now</a><a class="sect a-inc" href="/incidents.html">Incidents</a><a class="minor" href="/guide.html">Guide</a><a class="minor" href="/examples.html">Examples</a><a class="minor" href="/api.html">API</a><a class="minor" href="/status.html">Status</a></nav>
   </div>
   <h1>False positives</h1>
@@ -45,9 +45,25 @@
     <p>The verification of an AS path is only as right as the ASPAs it reads. An ASPA that leaves out one of the providers of its network makes the routes that come through that provider Invalid, with no leak anywhere: a false positive (see <a href="/examples.html#mistakes">Forgetting a provider</a>). Counting the Invalid routes says how many there are, not how many of them are mistakes of this kind. This page tries to tell them apart, using the one thing that only the network can say: whether it later added that AS to its ASPA.</p>
   </section>
 
+  <section aria-labelledby="fp-dates">
+    <h2 id="fp-dates">The data and their dates</h2>
+    <dl>
+      <dt>Routes</dt>
+      <dd>The table dumps of 00:00 UTC of <span id="fp-collectors">a RIPE RIS collector</span>: <span id="fp-days">–</span> days, from <span id="fp-from">–</span> to <span id="fp-to">–</span>, without 16 October.</dd>
+      <dt>ASPAs</dt>
+      <dd>Their history up to <span id="fp-history-to">–</span>, a month after the last dump: the time in which each place is followed. The daily archive of the RIPE NCC until 15 October 2026, the job of this site from 17 October.</dd>
+      <dt>Relationships between networks</dt>
+      <dd>CAIDA AS Relationships, the files of 1 September and 1 October 2026: a place is read with the file of the month it was first seen in. CAIDA AS Organizations, the file of 1 October 2026.</dd>
+      <dt>Routing registries (IRR)</dt>
+      <dd>The aut-num objects of RIPE, ARIN, APNIC, AFRINIC, LACNIC, JPIRR, NTTCOM and TC, as published on 25 November 2026 (LACNIC: 24 November).</dd>
+      <dt>Figures</dt>
+      <dd>Computed on <span id="fp-generated">–</span>.</dd>
+    </dl>
+  </section>
+
   <section aria-labelledby="fp-method">
     <h2 id="fp-method">How it is measured</h2>
-    <p>Every route of the table dump of 00:00 UTC of <span id="fp-collectors">a RIPE RIS collector</span>, for each day from <span id="fp-from">–</span> to <span id="fp-to">–</span>, is checked with the downstream procedure. Until 15 October 2026 the history of the ASPAs comes from the daily archive of the RIPE NCC: one state a day, taken between 04:00 and 06:00 UTC in this period, and none of midnight. The dump falls some 19 hours after one snapshot and some 5 before the next. So each route is checked twice, with the ASPAs of the snapshot before the dump and with those of the snapshot after it, and it is counted only when it is Invalid with both: a route that is Invalid with one alone owes it to an ASPA that changed in those 24 hours, and what that ASPA said at midnight is not known. From 17 October the history comes from the job of this site, once a day at first (at 04:33 UTC, like the archive) and every hour from the afternoon of 19 October: from the 20th the two states around midnight are an hour apart at most, or the same. The dump of 16 October, which falls between the two sources, is left out. The Invalid routes are grouped by their <em>place</em>: the AS where the climb from the origin stops, the ASes in between, and the AS where the descent to the collector stops. At each of those two ends an ASPA does not list the AS next to it. That is no mistake in itself, since a network does not list its customers and peers; the question is whether one of the two is in fact a provider that the ASPA forgot.</p>
+    <p>Every route of each of those table dumps is checked with the downstream procedure. Until 15 October 2026 the history of the ASPAs comes from the daily archive of the RIPE NCC: one state a day, taken between 04:00 and 06:00 UTC in this period, and none of midnight. The dump falls some 19 hours after one snapshot and some 5 before the next. So each route is checked twice, with the ASPAs of the snapshot before the dump and with those of the snapshot after it, and it is counted only when it is Invalid with both: a route that is Invalid with one alone owes it to an ASPA that changed in those 24 hours, and what that ASPA said at midnight is not known. From 17 October the history comes from the job of this site, once a day at first (at 04:33 UTC, like the archive) and every hour from the afternoon of 19 October: from the 20th the two states around midnight are an hour apart at most, or the same. The dump of 16 October, which falls between the two sources, is left out. The Invalid routes are grouped by their <em>place</em>: the AS where the climb from the origin stops, the ASes in between, and the AS where the descent to the collector stops. At each of those two ends an ASPA does not list the AS next to it. That is no mistake in itself, since a network does not list its customers and peers; the question is whether one of the two is in fact a provider that the ASPA forgot.</p>
     <p>Each place is then followed for <span id="fp-window">30</span> days in the history of the ASPAs. When its paths stop being Invalid because the customer added exactly the AS it was missing, the network has said itself that it counts that AS among its providers. That is the closest thing to a confirmation that the Invalid was a false positive: it is what the operator says, not a proof that the AS is a transit provider. The other places are sorted by what can be said of them, first that applies:</p>
     <ul>
       <li><strong>Fixed</strong>: the missing AS was added within the window.</li>
@@ -105,7 +121,7 @@
       <li>One collector sees what its feeders send it, and most places are seen by a single feeder: the counts of routes say as much about the feeders as about the Internet.</li>
       <li>For the days of the archive the history of the ASPAs has one state a day: a gap that opened and closed between two snapshots is never seen, and a fix on day 1 means that the provider was in the next daily snapshot, some hours or a day later.</li>
       <li>The route leaks that last minutes are not in a dump of 00:00: this page is about the Invalid routes that stay in the tables.</li>
-      <li>CAIDA infers its relationships from the same kind of paths, so it is not an independent witness for a place that lasts; the IRR objects are today's, as the registries keep no history; the ASes of the exchange points are left out of the paths, so a route server that adds its own AS cannot show up as a cause; the list of scrubbing networks is short and by hand.</li>
+      <li>CAIDA infers its relationships from the same kind of paths, so it is not an independent witness for a place that lasts; the IRR objects are those of 25 November 2026, a month and more after the routes, as the registries keep no history; the ASes of the exchange points are left out of the paths, so a route server that adds its own AS cannot show up as a cause; the list of scrubbing networks is short and by hand.</li>
     </ul>
   </section>
 </main>

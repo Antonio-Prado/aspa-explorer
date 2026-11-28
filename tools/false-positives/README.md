@@ -21,5 +21,9 @@ exchange points), the CAIDA relationships `as-rel2-YYYYMM01.bz2` of the months o
 (CAIDA AS Organizations), `incidents-invalid.jsonl.gz`, and the IRR databases of the RIRs, fetched by `classify.mjs` (a copy
 in `irr/` is used when there is one) and reduced to `irr-roles.json`.
 
+The page says the dates of every source under *The data and their dates*. The days, the period, the window and the last day of
+the history come from the JSON; the day left out, the files of CAIDA and the day of the copies of the IRR are written in
+`site/false-positives.html` (and once more in its last list): a new run with other files must change them there.
+
 The first version (25 November 2026) checked each dump with the state before it alone, which for a day of the archive is some
 19 hours old: the routes whose ASPA had been completed in those hours counted as Invalid and then as fixed the next day.

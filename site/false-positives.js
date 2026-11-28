@@ -6,7 +6,7 @@
   const $ = (id) => document.getElementById(id);
   const fmt = new Intl.NumberFormat('en-US');
   const pct = (n, of) => (of ? `${((100 * n) / of).toFixed(1)}%` : '–');
-  const day = (iso) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+  const day = (iso) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
   const el = (tag, attrs = {}, ...kids) => {
     const e = document.createElement(tag);
     for (const [k, v] of Object.entries(attrs)) {
@@ -29,6 +29,9 @@
     $('fp-from').textContent = day(d.period.from);
     $('fp-to').textContent = day(d.period.to);
     $('fp-window').textContent = String(d.window);
+    $('fp-days').textContent = String(d.period.days);
+    $('fp-history-to').textContent = day(d.history_to);
+    $('fp-generated').textContent = day(d.generated.slice(0, 10));
     $('fp-tiles').replaceChildren(
       tile('Places of valley', fmt.format(t.places), `${fmt.format(d.invalid_routes)} Invalid routes of ${fmt.format(d.routes_read)} read`),
       tile('Fixed by the operator', pct(c.places['1a'], t.places), `${fmt.format(c.places['1a'])} places: the missing AS added`),
