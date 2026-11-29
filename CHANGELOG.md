@@ -9,6 +9,13 @@ A few numbers were deployed and folded into the next release without a tag of th
 
 ## [Unreleased]
 
+## [1.115.0] - 2026-11-29
+
+### Changed
+
+- The page *False positives* reads the 21 RIPE RIS collectors of the site, not rrc00 alone, and four more days, from 1 September to 29 October 2026 (58 days, without 16 October): 26.2 billion routes read instead of 3.0, 40.3 million Invalid instead of 1.9, 27,737 places of valley instead of 5,137. The share of the places fixed by the operator stays the same: 2,831 places (10.2%), against 505 (9.8%) with rrc00 alone. The fixes come from 170 providers added by 130 networks (122 by 93 before), and the median time to the fix is 4 days (5 before). The page says the earlier figures of rrc00, and the dates of the routing registries are those of the new copies: 28 November 2026 for the five RIRs, 29 November for JPIRR, NTTCOM and TC.
+- The note on the places fixed by a feeder of a collector says how many they are and what share of the routes of the fixed places they hold.
+
 ## [1.114.2] - 2026-11-28
 
 ### Fixed

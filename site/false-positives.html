@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ASPA false positives</title>
-<meta name="description" content="How many of the routes that the ASPAs prove Invalid come from an ASPA that misses a provider, and how soon the networks fix it: measured on the routes of a RIPE RIS collector and the history of the ASPAs.">
+<meta name="description" content="How many of the routes that the ASPAs prove Invalid come from an ASPA that misses a provider, and how soon the networks fix it: measured on the routes of 21 RIPE RIS collectors and the history of the ASPAs.">
 <meta name="author" content="Antonio Prado">
 <link rel="canonical" href="https://aspa.ping6.it/false-positives.html">
 <meta name="theme-color" content="#2a78d6">
@@ -23,20 +23,20 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/style.css?v=1.114.2">
-<script src="/false-positives.js?v=1.114.2" defer></script>
-<script src="/status-checks.js?v=1.114.2" defer></script>
-<script src="/footer.js?v=1.114.2" defer></script>
+<link rel="stylesheet" href="/style.css?v=1.115.0">
+<script src="/false-positives.js?v=1.115.0" defer></script>
+<script src="/status-checks.js?v=1.115.0" defer></script>
+<script src="/footer.js?v=1.115.0" defer></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to main content</a>
 <header class="wrap masthead">
   <div class="top">
-    <p class="back"><a class="brandlink" href="/" title="Back to ASPA Explorer"><img class="brand" src="/img/logo-mark.svg?v=1.114.2" alt="" width="40" height="40"><span>ASPA Explorer</span></a></p>
+    <p class="back"><a class="brandlink" href="/" title="Back to ASPA Explorer"><img class="brand" src="/img/logo-mark.svg?v=1.115.0" alt="" width="40" height="40"><span>ASPA Explorer</span></a></p>
     <nav class="topnav" aria-label="Main"><a class="sect a-look" href="/network.html">Look up</a><a class="sect a-adopt" href="/statistics.html">Adoption</a><a class="sect a-now" href="/now.html">Right now</a><a class="sect a-inc" href="/incidents.html">Incidents</a><a class="minor" href="/guide.html">Guide</a><a class="minor" href="/examples.html">Examples</a><a class="minor" href="/api.html">API</a><a class="minor" href="/status.html">Status</a></nav>
   </div>
   <h1>False positives</h1>
-  <p class="lede">When the ASPAs prove a route Invalid, is it a leak, or an ASPA that forgot a provider? Measured on the routes of a route collector and on what the networks did with their ASPAs afterwards.</p>
+  <p class="lede">When the ASPAs prove a route Invalid, is it a leak, or an ASPA that forgot a provider? Measured on the routes of 21 route collectors and on what the networks did with their ASPAs afterwards.</p>
 </header>
 
 <main class="wrap prose" id="main" tabindex="-1">
@@ -49,13 +49,13 @@
     <h2 id="fp-dates">The data and their dates</h2>
     <dl>
       <dt>Routes</dt>
-      <dd>The table dumps of 00:00 UTC of <span id="fp-collectors">a RIPE RIS collector</span>: <span id="fp-days">–</span> days, from <span id="fp-from">–</span> to <span id="fp-to">–</span>, without 16 October.</dd>
+      <dd>The table dumps of 00:00 UTC of <span id="fp-collectors">the RIPE RIS collectors</span>: <span id="fp-days">–</span> days, from <span id="fp-from">–</span> to <span id="fp-to">–</span>, without 16 October.</dd>
       <dt>ASPAs</dt>
       <dd>Their history up to <span id="fp-history-to">–</span>, a month after the last dump: the time in which each place is followed. The daily archive of the RIPE NCC until 15 October 2026, the job of this site from 17 October.</dd>
       <dt>Relationships between networks</dt>
       <dd>CAIDA AS Relationships, the files of 1 September and 1 October 2026: a place is read with the file of the month it was first seen in. CAIDA AS Organizations, the file of 1 October 2026.</dd>
       <dt>Routing registries (IRR)</dt>
-      <dd>The aut-num objects of RIPE, ARIN, APNIC, AFRINIC, LACNIC, JPIRR, NTTCOM and TC, as published on 25 November 2026 (LACNIC: 24 November).</dd>
+      <dd>The aut-num objects of RIPE, ARIN, APNIC, AFRINIC, LACNIC, JPIRR, NTTCOM and TC, as published on 28 November 2026 (JPIRR, NTTCOM and TC: 29 November).</dd>
       <dt>Figures</dt>
       <dd>Computed on <span id="fp-generated">–</span>.</dd>
     </dl>
@@ -72,7 +72,7 @@
       <li><strong>Probable false positive</strong>: CAIDA or the IRR (the aut-num of either side) says that the AS in between is a transit provider of the customer, and the place lasted more than two days or was seen by three feeders or more.</li>
       <li><strong>Undetermined</strong>: everything else, including the short ones without evidence: a dump of 00:00 cannot tell a short leak from a gap that was soon fixed.</li>
     </ul>
-    <p>The first version of this page, of 25 November 2026, checked each dump only with the snapshot before it: the routes whose ASPA had been completed in those 19 hours counted as Invalid and then as fixed the next day, and the share of the places fixed by the operator came out at more than twice the one here.</p>
+    <p>The first version of this page, of 25 November 2026, checked each dump only with the snapshot before it: the routes whose ASPA had been completed in those 19 hours counted as Invalid and then as fixed the next day, and the share of the places fixed by the operator came out at more than twice the one here. Until 29 November 2026 the page read the collector rrc00 alone, from 1 September to 25 October: 505 of 5,137 places were fixed by the operator (9.8%), against the share below with the 21 collectors.</p>
     <p>The code is in <code>tools/false-positives</code> of the repository, and the figures on this page in <a href="/data/false-positives.json">/data/false-positives.json</a>. No AS number is published here.</p>
   </section>
 
@@ -118,10 +118,10 @@
     <h2 id="fp-limits">What this cannot say</h2>
     <ul>
       <li>A place that nobody fixed is not shown to be right: most long-lived places with evidence of transit were never fixed either. The fixes are a lower bound of the false positives, not their count.</li>
-      <li>One collector sees what its feeders send it, and most places are seen by a single feeder: the counts of routes say as much about the feeders as about the Internet.</li>
+      <li>A collector sees only what its feeders send it, and even with 21 collectors most places are seen by a single feeder: the counts of routes say as much about the feeders as about the Internet.</li>
       <li>For the days of the archive the history of the ASPAs has one state a day: a gap that opened and closed between two snapshots is never seen, and a fix on day 1 means that the provider was in the next daily snapshot, some hours or a day later.</li>
       <li>The route leaks that last minutes are not in a dump of 00:00: this page is about the Invalid routes that stay in the tables.</li>
-      <li>CAIDA infers its relationships from the same kind of paths, so it is not an independent witness for a place that lasts; the IRR objects are those of 25 November 2026, a month and more after the routes, as the registries keep no history; the ASes of the exchange points are left out of the paths, so a route server that adds its own AS cannot show up as a cause; the list of scrubbing networks is short and by hand.</li>
+      <li>CAIDA infers its relationships from the same kind of paths, so it is not an independent witness for a place that lasts; the IRR objects are those of 28 November 2026, a month and more after the routes, as the registries keep no history; the ASes of the exchange points are left out of the paths, so a route server that adds its own AS cannot show up as a cause; the list of scrubbing networks is short and by hand.</li>
     </ul>
   </section>
 </main>

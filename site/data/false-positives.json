@@ -1,188 +1,208 @@
 {
- "generated": "2026-11-26T09:47:19Z",
+ "generated": "2026-11-29T10:42:14Z",
  "collectors": [
-  "rrc00"
+  "rrc00",
+  "rrc01",
+  "rrc03",
+  "rrc04",
+  "rrc05",
+  "rrc06",
+  "rrc07",
+  "rrc10",
+  "rrc11",
+  "rrc12",
+  "rrc13",
+  "rrc14",
+  "rrc15",
+  "rrc16",
+  "rrc19",
+  "rrc20",
+  "rrc21",
+  "rrc23",
+  "rrc24",
+  "rrc25",
+  "rrc26"
  ],
  "period": {
   "from": "2026-09-01",
-  "to": "2026-10-25",
-  "days": 54
+  "to": "2026-10-29",
+  "days": 58
  },
  "window": 30,
- "history_to": "2026-11-25",
- "routes_read": 2956757037,
- "invalid_routes": 1869229,
- "places": 5137,
+ "history_to": "2026-11-29",
+ "routes_read": 26205619407,
+ "invalid_routes": 40283259,
+ "places": 27737,
  "classes": {
   "places": {
-   "2": 2276,
+   "2": 11231,
    "3": 0,
-   "4": 304,
-   "5": 1996,
-   "1a": 505,
-   "1b": 56,
-   "1c": 0
+   "4": 1282,
+   "5": 11982,
+   "1a": 2831,
+   "1b": 350,
+   "1c": 61
   },
   "routes": {
-   "2": 1293117,
+   "2": 33277583,
    "3": 0,
-   "4": 253480,
-   "5": 283860,
-   "1a": 36893,
-   "1b": 1879,
-   "1c": 0
+   "4": 2041217,
+   "5": 4573782,
+   "1a": 370138,
+   "1b": 20419,
+   "1c": 120
   }
  },
  "totals": {
-  "places": 5137,
-  "routes": 1869229
+  "places": 27737,
+  "routes": 40283259
  },
  "corrections": {
-  "pairs": 122,
-  "customers": 93
+  "pairs": 170,
+  "customers": 130
  },
  "biggest_place": {
-  "routes": 131777,
+  "routes": 6158707,
   "cls": "2",
   "feeder_fix": false
  },
  "feeder_fixes": {
-  "places": 0,
-  "routes": 0,
-  "of_routes": 36893
+  "places": 71,
+  "routes": 1337,
+  "of_routes": 370138
  },
  "already": {
-  "places": 1398,
-  "fixed": 74
+  "places": 8922,
+  "fixed": 584
  },
  "appeared": {
-  "places": 3739,
-  "fixed": 431
+  "places": 18815,
+  "fixed": 2247
  },
  "fix": {
-  "places": 505,
-  "timed": 431,
-  "median": 5,
-  "q1": 2,
-  "q3": 14,
+  "places": 2831,
+  "timed": 2247,
+  "median": 4,
+  "q1": 1,
+  "q3": 11,
   "by_day": [
-   104,
-   45,
-   38,
-   25,
+   614,
+   252,
+   222,
+   143,
+   75,
+   35,
+   129,
+   168,
    21,
-   9,
-   18,
-   28,
-   2,
-   4,
-   8,
-   9,
-   4,
-   10,
-   5,
-   3,
    7,
-   17,
-   0,
-   14,
-   4,
-   7,
+   42,
+   23,
+   15,
+   42,
+   13,
+   13,
+   19,
+   66,
    6,
-   8,
-   1,
-   4,
-   6,
-   17,
-   4,
-   3
+   33,
+   30,
+   47,
+   32,
+   29,
+   20,
+   13,
+   26,
+   80,
+   21,
+   11
   ],
   "by_source": {
    "ripe": {
-    "places_seen": 2662,
-    "fixed": 306,
-    "day1": 66
+    "places_seen": 12644,
+    "fixed": 1394,
+    "day1": 285
    },
    "aspa": {
-    "places_seen": 1077,
-    "fixed": 125,
-    "day1": 38
+    "places_seen": 6171,
+    "fixed": 853,
+    "day1": 329
    }
   },
-  "up": 502,
-  "down": 4
+  "up": 2756,
+  "down": 76
  },
  "evidence": [
   {
    "id": "all",
    "name": "All the places",
-   "places": 5137,
-   "fixed": 505
+   "places": 27737,
+   "fixed": 2831
   },
   {
    "id": "caida_provider",
    "name": "CAIDA has the missing AS as a provider of the customer",
-   "places": 2744,
-   "fixed": 171
+   "places": 12118,
+   "fixed": 855
   },
   {
    "id": "caida_none",
    "name": "CAIDA has a peer or a customer at both ends",
-   "places": 647,
-   "fixed": 41
+   "places": 5107,
+   "fixed": 282
   },
   {
    "id": "irr_transit",
    "name": "The IRR says transit at one of the two ends",
-   "places": 1091,
-   "fixed": 134
+   "places": 6659,
+   "fixed": 852
   },
   {
    "id": "short",
    "name": "Seen on one or two days",
-   "places": 1065,
-   "fixed": 193
+   "places": 5114,
+   "fixed": 1029
   },
   {
    "id": "long",
    "name": "Seen on more than seven days",
-   "places": 2911,
-   "fixed": 149
+   "places": 17597,
+   "fixed": 875
   },
   {
    "id": "many_feeders",
    "name": "Seen by three or more feeders on a day",
-   "places": 1235,
-   "fixed": 120
+   "places": 4532,
+   "fixed": 450
   },
   {
    "id": "one_feeder",
    "name": "Seen by a single feeder",
-   "places": 3509,
-   "fixed": 351
+   "places": 19697,
+   "fixed": 2051
   },
   {
    "id": "new_aspa",
    "name": "The ASPA was at most seven days old",
-   "places": 578,
-   "fixed": 78
+   "places": 3137,
+   "fixed": 543
   },
   {
    "id": "old_aspa",
    "name": "The ASPA was more than 90 days old",
-   "places": 3138,
-   "fixed": 263
+   "places": 16919,
+   "fixed": 1457
   }
  ],
  "rules": {
   "probable_fp": {
-   "picks": 2717,
-   "fixed": 188,
-   "of_fixed": 188
+   "picks": 13366,
+   "fixed": 951,
+   "of_fixed": 951
   },
   "short_no_evidence": {
-   "picks": 522,
-   "fixed": 110
+   "picks": 2729,
+   "fixed": 517
   }
  }
 }

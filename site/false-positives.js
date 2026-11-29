@@ -1,7 +1,7 @@
 'use strict';
 
-// The False positives page: /data/false-positives.json, written by tools/false-positives/summary.mjs from the table dumps of a
-// route collector and the history of the ASPAs. Aggregates only.
+// The False positives page: /data/false-positives.json, written by tools/false-positives/summary.mjs from the table dumps of the
+// route collectors and the history of the ASPAs. Aggregates only.
 (function () {
   const $ = (id) => document.getElementById(id);
   const fmt = new Intl.NumberFormat('en-US');
@@ -44,11 +44,11 @@
     const ff = d.feeder_fixes, bp = d.biggest_place;
     $('fp-classes-note').textContent = `Of the ${fmt.format(d.already.places)} places that were already there on the first day, ${fmt.format(d.already.fixed)} were fixed (${pct(d.already.fixed, d.already.places)}); of the ${fmt.format(d.appeared.places)} that appeared later, ${fmt.format(d.appeared.fixed)} (${pct(d.appeared.fixed, d.appeared.places)}). One missing provider makes many places, one for each way the routes go on from it: the ${fmt.format(c.places['1a'])} fixed places come from ${fmt.format(d.corrections.pairs)} providers added by ${fmt.format(d.corrections.customers)} networks. Read the places first: the routes are uneven`
       + (bp ? `, the biggest place alone has ${pct(bp.routes, t.routes)} of the Invalid routes. ` : '. ')
-      + (ff.places ? `${pct(ff.routes, ff.of_routes)} of the routes of the fixed places come from the ${fmt.format(ff.places)} places where the ASPA that was fixed was the one of a feeder of the collector: when a feeder forgets a provider, every route it learned through that provider is Invalid at once.` : '');
+      + (ff.places ? `In ${fmt.format(ff.places)} of the fixed places the ASPA that was fixed was the one of a feeder of a collector; they hold ${pct(ff.routes, ff.of_routes)} of the routes of the fixed places.` : '');
     const b = d.fix.by_day, sum = (a, z) => b.slice(a - 1, z).reduce((x, y) => x + y, 0);
     $('fp-when-rows').replaceChildren(...[['1', 1, 1], ['2 to 7', 2, 7], ['8 to 14', 8, 14], [`15 to ${d.window}`, 15, d.window]].map(([label, a, z]) =>
       el('tr', {}, el('th', { scope: 'row', text: label }), num(`${fmt.format(sum(a, z))} (${pct(sum(a, z), d.fix.timed)})`))));
-    $('fp-when-note').textContent = `Of the ${fmt.format(d.fix.places)} places fixed by the operator, ${fmt.format(d.fix.timed)} were first seen after the first day of the period, so that the day they appeared is known: the table counts those. A fix on day 1 means that the AS was in the next daily state of the ASPAs. The history cannot tell an ASPA that forgot a provider from one that followed a change of provider a few hours late. The fixes came almost all from the customer at the origin side (${fmt.format(d.fix.up)}), few from the side of the collector (${fmt.format(d.fix.down)}).`;
+    $('fp-when-note').textContent = `Of the ${fmt.format(d.fix.places)} places fixed by the operator, ${fmt.format(d.fix.timed)} were first seen after the first day of the period, so that the day they appeared is known: the table counts those. A fix on day 1 means that the AS was in the next daily state of the ASPAs. The history cannot tell an ASPA that forgot a provider from one that followed a change of provider a few hours late. The fixes came almost all from the customer at the origin side (${fmt.format(d.fix.up)}), few from the side of the collectors (${fmt.format(d.fix.down)}).`;
     const all = d.evidence.find((e) => e.id === 'all');
     $('fp-evidence-rows').replaceChildren(...d.evidence.map((e) => el('tr', {}, el('th', { scope: 'row', text: e.name }), num(fmt.format(e.places)), num(`${fmt.format(e.fixed)} (${pct(e.fixed, e.places)})`))));
     const r = d.rules;
