@@ -172,7 +172,11 @@ export function summarise(records, now = Date.now(), metrics = null) {
     ...(a.trigger === 'protocol_error' && faultsOf(a.t, 0) ? { unreadable: faultsOf(a.t, 0) } : {}),
   }));
   const count = (sev) => anomalies.filter((a) => a.severity === sev).length;
+  // what the monitor dials, as it writes it in each record ("185.5.202.121:8323", "rpki.example.net:3323"): the alerts name the machine
+  // with it. The same text is in every line of the telemetry, which the site already serves.
+  const endpoint = [...records].reverse().find((r) => typeof r.cache === 'string' && r.cache);
   return {
+    ...(endpoint ? { endpoint: endpoint.cache } : {}),
     session,
     last_sync: last ? syncOf(last) : null,
     last_24h,

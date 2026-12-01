@@ -18,7 +18,7 @@ import { watchStatus, describeStatusEvent, statusSubject, MONITOR } from '../not
 import { makeVerifier, MAX_PATH, MAX_TEXT } from '../notifier/verify.mjs';
 import { watchRtr, describeRtrEvent, describeRtrEvents, rtrSubject, MAX_LINES, worthTelling } from '../notifier/rtr.mjs';
 import { APART_AFTER, WHAT as RTR_WHAT } from '../notifier/rtr.mjs';
-import { contactTopic, contactCaches, forContact, periodOf, describeContactEvent, describeContactEvents, contactSubject, CONTACT_A_DAY } from '../notifier/rtr.mjs';
+import { contactTopic, contactCaches, forContact, periodOf, describeContactEvent, describeContactEvents, contactSubject, CONTACT_A_DAY, splitEndpoint, machineOf, addAddresses } from '../notifier/rtr.mjs';
 import { run as contactRun } from '../notifier/contact.mjs';
 
 let passed = 0;
@@ -1510,6 +1510,48 @@ await test('rtr: a cache that stays apart from the others is told once after thr
   // a state saved before this version has no `apart`: the time starts now
   const older = watchRtr(doc(0, far), { last: { a: 0, old: 0 }, stale: {}, told: {} });
   assert.deepEqual([older.events, older.saved.apart.old.told], [[], false]);
+});
+
+await test('rtr: the machine of a cache, by its name, IP address and port, once in a message', async () => {
+  assert.deepEqual(splitEndpoint('185.5.202.121:8323'), { host: '185.5.202.121', port: 8323 });
+  assert.deepEqual(splitEndpoint('[2001:db8::1]:3323'), { host: '2001:db8::1', port: 3323 });
+  assert.deepEqual(splitEndpoint('rpki.example.net:3323'), { host: 'rpki.example.net', port: 3323 });
+  assert.deepEqual(splitEndpoint('2001:db8::1'), { host: '2001:db8::1', port: null });
+  for (const bad of [null, '', 7, 'a b:3323', '[nothost]:3323', 'host:port', 'x:123456']) assert.equal(splitEndpoint(bad), null, String(bad));
+  // dialled by address: the name of the list next to it
+  const fort = { at: '2026-12-01T10:49:53Z', cache: 'Fort of AS59715', cache_id: 'as59715_fort', endpoint: '185.5.202.121:8323', host: 'rpki-01-ap.as59715.net',
+    severity: 'high', category: 'statistical', trigger: 'vrp_announced', raw: { vrp_announced: 98258 }, z: { vrp_announced: 636.6 } };
+  assert.equal(machineOf(fort), '(rpki-01-ap.as59715.net, 185.5.202.121, port 8323)');
+  assert.equal(describeRtrEvent(fort), 'High anomaly on Fort of AS59715 (rpki-01-ap.as59715.net, 185.5.202.121, port 8323) at 2026-12-01 10:49:53 UTC: the number of VRPs announced was off the baseline (98258, 636.6 deviations from the usual). The sync was unlike the ones before it.');
+  assert.equal(machineOf({ ...fort, host: '185.5.202.121' }), '(185.5.202.121, port 8323)');          // no name on the list: the address alone
+  // dialled by name: the addresses that were looked up, IPv4 first; without them the name and the port
+  const named = { ...fort, cache: 'Routinator of X', cache_id: 'x', endpoint: 'rpki.example.net:3323', host: 'rpki.example.net' };
+  assert.equal(machineOf(named), '(rpki.example.net, port 3323)');
+  assert.equal(machineOf({ ...named, addresses: ['192.0.2.1', '2001:db8::1'] }), '(rpki.example.net, 192.0.2.1 and 2001:db8::1, port 3323)');
+  // an event queued before this version, or of a file without the field: as before
+  const { endpoint, host, ...old } = fort;
+  assert.equal(machineOf(old), '');
+  assert.match(describeRtrEvent(old), /^High anomaly on Fort of AS59715 at 2026-12-01/);
+  // several lines on the same cache: the machine with the first only; another cache has its own
+  const lines = describeContactEvents([{ ...fort, others: 12, also: [] }, { ...fort, at: '2026-12-01T11:00:00Z', others: 12, also: [] }]);
+  assert.match(lines[0], /on Fort of AS59715 \(rpki-01-ap\.as59715\.net, 185\.5\.202\.121, port 8323\) at /);
+  assert.match(lines[1], /on Fort of AS59715 at 2026-12-01 11:00:00 UTC/);
+  const mixed = describeRtrEvents([fort, { ...named, addresses: ['192.0.2.1'] }, fort]);
+  assert.match(mixed[1], /on Routinator of X \(rpki\.example\.net, 192\.0\.2\.1, port 3323\) at /);
+  assert.doesNotMatch(mixed[2], /port/);
+  // the lookup: once for each name, IPv4 first, none for an address; a name that fails or is slow keeps its events as they were
+  const asked = [];
+  const resolve = async (h) => { asked.push(h); if (h === 'gone.example.net') throw new Error('ENOTFOUND'); if (h === 'slow.example.net') return new Promise(() => {}); return [{ address: '2001:db8::1', family: 6 }, { address: '192.0.2.1', family: 4 }, { address: '192.0.2.1', family: 4 }]; };
+  const evs = [named, named, fort, { ...named, endpoint: 'gone.example.net:3323' }, { ...named, endpoint: 'slow.example.net:3323' }, old];
+  const out = await addAddresses(evs, resolve, 50);
+  assert.deepEqual(asked.sort(), ['gone.example.net', 'rpki.example.net', 'slow.example.net']);
+  assert.deepEqual(out.map((e) => e.addresses || null), [['192.0.2.1', '2001:db8::1'], ['192.0.2.1', '2001:db8::1'], null, null, null, null]);
+  assert.deepEqual(await addAddresses([], resolve), []);
+  // watchRtr carries what the monitor dials, and the host on the list, from rtr.json
+  const doc = (list) => ({ generated: '2026-12-01T11:00:00Z', caches: [{ id: 'as59715_fort', name: 'Fort of AS59715', host: 'rpki-01-ap.as59715.net', endpoint: '185.5.202.121:8323', anomalies: { list } }] });
+  const a = { at: '2026-12-01T10:49:53Z', severity: 'high', category: 'statistical', trigger: 'vrp_announced', raw: { vrp_announced: 98258 }, z: { vrp_announced: 636.6 } };
+  const w = watchRtr(doc([a]), watchRtr(doc([]), null).saved);
+  assert.deepEqual([w.events[0].endpoint, w.events[0].host], ['185.5.202.121:8323', 'rpki-01-ap.as59715.net']);
 });
 
 console.log(`${passed} tests passed`);

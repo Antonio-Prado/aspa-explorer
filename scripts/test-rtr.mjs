@@ -397,4 +397,11 @@ test('a cache next to the others: far from their median in VRPs or ASPAs, among 
   assert.equal(apartOf(three[0], [...three, c('f', 1000000, 4000)]).vrp, 0);
 });
 
+test('what the monitor dials: the address of its newest record, none in a file without it', () => {
+  const lines = [sync(0, { cache: '192.0.2.1:3323' }), sync(9, { cache: '198.51.100.7:8323' }), JSON.stringify({ timestamp: at(10), event_type: 'disconnected' })];
+  assert.equal(summarise(parseLines(lines.join('\n')), T0 + 20 * 60e3).endpoint, '198.51.100.7:8323');
+  assert.equal('endpoint' in summarise(parseLines(JSON.stringify({ timestamp: at(0), event_type: 'connected' })), T0), false);
+  assert.equal('endpoint' in summarise([], T0), false);
+});
+
 console.log(`${passed} tests passed`);

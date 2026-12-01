@@ -9,6 +9,12 @@ A few numbers were deployed and folded into the next release without a tag of th
 
 ## [Unreleased]
 
+## [1.116.0] - 2026-12-01
+
+### Changed
+
+- The alerts on an RTR cache name its machine: the first line on each cache says its host name, its IP address and the port of the session, as in *Fort of AS59715 (rpki-01-ap.as59715.net, 185.5.202.121, port 8323)*. The people who run more than one cache could not tell from the name alone which machine an alert was about. A cache that the monitor reaches by name has the addresses that the name had when the alert was queued; a name that cannot be looked up within five seconds is written with its port, without the address. `/api/v1/rtr.json` has a new field `endpoint` for each cache: what the monitor dials, the same text that every line of the cache's telemetry already has.
+
 ## [1.115.0] - 2026-11-29
 
 ### Changed

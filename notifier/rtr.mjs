@@ -2,6 +2,9 @@
 // scripts/build-rtr.mjs from the telemetry of RAVEN's `rtr monitor`: an independent RTR client that follows the cache as a router would,
 // with a detector that compares each sync with the ones before it). Each anomaly is announced once, to the subscribers of the status alerts
 // (the topic "status"); the first poll only takes note of what is already in the file. With several caches, each is watched on its own.
+import { isIP } from 'node:net';
+import { lookup } from 'node:dns/promises';
+
 export const WHAT = {
   interval_since_ns: 'the time since the previous sync', serial_change_interval_ns: 'the time between two changes of the serial',
   sync_duration_ns: 'the duration of the sync',
@@ -72,6 +75,8 @@ export function worthTelling(a, muted = []) {
 // doc: rtr.json, with its `caches` (or the single cache of its top level); saved: what this function returned the previous time (null
 // the first time, which only takes note). Returns {events, saved}: the anomalies newer than the newest seen before on their cache,
 // oldest first, each with the `cache` it belongs to; `saved.last` keeps the newest time seen for each cache id.
+// the fields of an event that name its cache: its name and id, and, when rtr.json says it, what the monitor dials and the host on the list
+const of = (c) => ({ cache: c.name || c.id, cache_id: c.id, ...(typeof c.endpoint === 'string' && c.endpoint ? { endpoint: c.endpoint, ...(c.host ? { host: c.host } : {}) } : {}) });
 export function watchRtr(doc, saved) {
   const caches = doc && Array.isArray(doc.caches) && doc.caches.length ? doc.caches : (doc ? [{ id: doc.cache_id || 'routinator', name: doc.cache_name || doc.cache || 'the validator', anomalies: doc.anomalies }] : []);
   const old = saved && saved.last && typeof saved.last === 'object' ? saved.last : (saved && Number.isFinite(saved.last) ? { routinator: saved.last } : null);
@@ -86,7 +91,7 @@ export function watchRtr(doc, saved) {
     const seen = old && Number.isFinite(old[c.id]) ? old[c.id] : null;
     if (seen !== null) for (const a of list) {
       const t = at(a) > seen ? worthTelling(a, Array.isArray(c.alerts_muted) ? c.alerts_muted : []) : null;
-      if (t) events.push({ ...t, cache: c.name || c.id, cache_id: c.id });
+      if (t) events.push({ ...t, ...of(c) });
     }
     next[c.id] = seen === null ? newest : Math.max(seen, newest);
     // the serial that stops advancing while the cache answers (and its recovery): the builder says so, the first poll only takes note.
@@ -100,10 +105,10 @@ export function watchRtr(doc, saved) {
     told[c.id] = c.id in oldTold ? oldTold[c.id] : (oldStale[c.id] ? '' : null);   // a state saved before 1.62.3 knows the stall but not its serial
     if (old && c.id in oldStale) {
       if (isStale && !oldStale[c.id] && (since === null || told[c.id] !== since)) {
-        events.push({ at: when, cache: c.name || c.id, cache_id: c.id, severity: 'high', category: 'structural', trigger: 'serial_stale', since, hours: c.session.stale_after_s ? Math.round(c.session.stale_after_s / 3600) : null });
+        events.push({ at: when, ...of(c), severity: 'high', category: 'structural', trigger: 'serial_stale', since, hours: c.session.stale_after_s ? Math.round(c.session.stale_after_s / 3600) : null });
         told[c.id] = since;
       } else if (!isStale && told[c.id] !== null && !(c.session && c.session.connected === false) && !(c.session && c.session.last_change_resync) && (since === null || told[c.id] === '' || Date.parse(since) > Date.parse(told[c.id]))) {
-        events.push({ at: when, cache: c.name || c.id, cache_id: c.id, severity: 'medium', category: 'structural', trigger: 'serial_advancing' });
+        events.push({ at: when, ...of(c), severity: 'medium', category: 'structural', trigger: 'serial_advancing' });
         told[c.id] = null;
       }
     } else if (isStale && !old) told[c.id] = since;   // the first poll: what is already stale is not news later either
@@ -114,10 +119,10 @@ export function watchRtr(doc, saved) {
     if (isApart) {
       apart[c.id] = { since: was ? was.since : when, told: Boolean(was && was.told) };
       if (!apart[c.id].told && Date.parse(when) - Date.parse(apart[c.id].since) >= APART_AFTER) {
-        events.push({ at: when, cache: c.name || c.id, cache_id: c.id, severity: 'medium', category: 'structural', trigger: 'apart', since: apart[c.id].since, apart: { vrp: c.apart.vrp, aspa: c.apart.aspa, others: c.apart.others, beyond: c.apart.beyond } });
+        events.push({ at: when, ...of(c), severity: 'medium', category: 'structural', trigger: 'apart', since: apart[c.id].since, apart: { vrp: c.apart.vrp, aspa: c.apart.aspa, others: c.apart.others, beyond: c.apart.beyond } });
         apart[c.id].told = true;
       }
-    } else if (was && was.told) events.push({ at: when, cache: c.name || c.id, cache_id: c.id, severity: 'medium', category: 'structural', trigger: 'apart_over' });
+    } else if (was && was.told) events.push({ at: when, ...of(c), severity: 'medium', category: 'structural', trigger: 'apart_over' });
   }
   if (!old) return { events: [], saved: { last: next, stale, told, apart } };
   return { events: events.sort((a, b) => at(a) - at(b)), saved: { last: next, stale, told, apart } };
@@ -126,11 +131,54 @@ export function watchRtr(doc, saved) {
 const utc = (s) => new Date(s).toISOString().replace(/\.\d+Z$/, '').replace('T', ' ') + ' UTC';
 const value = (k, v) => (k.endsWith('_ns') ? `${Math.round(v / 1e9)} s` : String(v));
 
-export const describeRtrEvent = (a) => {
+// What the monitor dials (`endpoint`, as the telemetry writes it): {host, port}, or null for anything else. An IPv6 address comes in
+// brackets before its port ("[2001:db8::1]:3323"); a bare address or name has no port.
+export function splitEndpoint(s) {
+  if (typeof s !== 'string' || !s) return null;
+  const m = /^\[([0-9A-Fa-f:.]+)\]:(\d{1,5})$/.exec(s) || /^([A-Za-z0-9.-]+):(\d{1,5})$/.exec(s);
+  if (m) return isIP(m[1]) || /^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*$/.test(m[1]) ? { host: m[1], port: Number(m[2]) } : null;
+  return isIP(s) || /^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/.test(s) ? { host: s, port: null } : null;
+}
+
+// The machine of a cache, as its people know it: the name, the IP address and the port that the monitor reaches ("rpki.example.net,
+// 192.0.2.1, port 3323"). A cache dialled by its address has the name of the list of the caches next to it; a cache dialled by name
+// has the addresses that the name had when its anomalies were queued (`addresses`, addAddresses). Empty when the event does not say.
+export function machineOf(a) {
+  const ep = splitEndpoint(a && a.endpoint);
+  if (!ep) return '';
+  const ips = isIP(ep.host) ? [ep.host] : (Array.isArray(a.addresses) ? a.addresses.filter((x) => isIP(x)) : []);
+  const name = !isIP(ep.host) ? ep.host : (typeof a.host === 'string' && a.host && !isIP(a.host) ? a.host : null);
+  return `(${[name, ips.length ? ips.join(' and ') : null, ep.port ? `port ${ep.port}` : null].filter(Boolean).join(', ')})`;
+}
+
+// The events with the addresses of the caches that the monitor dials by name, looked up once for each name. A name that cannot be
+// looked up within `ms` leaves its events as they are: the message names the host and the port, without the address.
+export async function addAddresses(events, resolve = (h) => lookup(h, { all: true }), ms = 5000) {
+  const names = [...new Set(events.map((e) => splitEndpoint(e.endpoint)).filter((ep) => ep && !isIP(ep.host)).map((ep) => ep.host))];
+  const found = new Map();
+  await Promise.all(names.map(async (h) => {
+    let timer;
+    try {
+      const list = await Promise.race([resolve(h), new Promise((_, no) => { timer = setTimeout(() => no(new Error('timeout')), ms); })]);
+      const ips = [...new Set((list || []).map((x) => x && x.address).filter((x) => isIP(x)))].sort((x, y) => isIP(x) - isIP(y));
+      if (ips.length) found.set(h, ips);
+    } catch { /* the name alone, then */ } finally { clearTimeout(timer); }
+  }));
+  return events.map((e) => {
+    const ep = splitEndpoint(e.endpoint);
+    return ep && found.has(ep.host) ? { ...e, addresses: found.get(ep.host) } : e;
+  });
+}
+
+// `named`, when given, holds the caches already named with their machine in the same message: the machine is said once for each cache.
+export const describeRtrEvent = (a, named = null) => {
   const sev = a.severity === 'high' ? 'High' : a.severity === 'medium' ? 'Medium' : 'An';
   const what = WHAT[a.trigger] || a.trigger || 'something in the sync';
   const raw = a.raw && a.trigger in a.raw ? ` (${value(a.trigger, a.raw[a.trigger])}` + (a.z && Number.isFinite(a.z[a.trigger]) ? `, ${a.z[a.trigger]} deviations from the usual)` : ')') : '';
-  const where = a.cache ? ` on ${a.cache}` : '';
+  const key = a.cache_id || a.cache;
+  const machine = named && named.has(key) ? '' : machineOf(a);
+  if (named && machine) named.add(key);
+  const where = a.cache ? ` on ${a.cache}${machine ? ` ${machine}` : ''}` : '';
   if (a.trigger === 'serial_stale') return `${sev} anomaly${where} at ${utc(a.at)}: ${what}${a.since ? ` since ${utc(a.since)}` : ''}${a.hours ? ` (more than ${a.hours} hours)` : ''}. The validator behind it, or the node of it that answers this session, has stopped publishing or stalled: its routers keep old data without an alarm.`;
   if (a.trigger === 'serial_advancing' || a.trigger === 'apart_over') return `${sev} anomaly${where} at ${utc(a.at)}: ${what}.`;
   if (a.trigger === 'apart') {
@@ -152,7 +200,8 @@ export const describeRtrEvent = (a) => {
 
 // the lines of a message for a set of events: at most MAX_LINES, then how many more
 export const describeRtrEvents = (events) => {
-  const lines = events.slice(0, MAX_LINES).map(describeRtrEvent);
+  const named = new Set();
+  const lines = events.slice(0, MAX_LINES).map((e) => describeRtrEvent(e, named));
   if (events.length > MAX_LINES) lines.push(`And ${events.length - MAX_LINES} more, on the Right now page.`);
   return lines;
 };
@@ -201,17 +250,18 @@ export function periodOf(events) {
   return `rtr-w-${stamp(from)}-${stamp(to)}`;
 }
 
-export const describeContactEvent = (e) => {
+export const describeContactEvent = (e, named = null) => {
   const also = Array.isArray(e.also) ? e.also : [];
   const n = Number.isFinite(e.others) ? e.others : 0;
   // a state of the cache, not a sync: what the others did in those minutes says nothing about it
-  if (!n || ['apart', 'apart_over', 'serial_stale', 'serial_advancing'].includes(e.trigger)) return describeRtrEvent(e);
-  return `${describeRtrEvent(e)} ${also.length
+  if (!n || ['apart', 'apart_over', 'serial_stale', 'serial_advancing'].includes(e.trigger)) return describeRtrEvent(e, named);
+  return `${describeRtrEvent(e, named)} ${also.length
     ? `At about the same time ${also.length} of the other ${n} caches followed here had an anomaly too (${also.join(', ')}): the cause is likely upstream of your cache.`
     : `None of the other ${n} caches followed here had an anomaly at about that time.`}`;
 };
 export const describeContactEvents = (events) => {
-  const lines = events.slice(0, MAX_LINES).map(describeContactEvent);
+  const named = new Set();
+  const lines = events.slice(0, MAX_LINES).map((e) => describeContactEvent(e, named));
   if (events.length > MAX_LINES) lines.push(`And ${events.length - MAX_LINES} more, on the Right now page.`);
   return lines;
 };

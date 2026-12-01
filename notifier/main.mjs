@@ -33,7 +33,7 @@ import { makePulse } from './pulse.mjs';
 import { TTL_DAYS } from './reports.mjs';
 import { dueInvalid, describeInvalid } from './invalid.mjs';
 import { watchStatus, describeStatusEvent, statusSubject } from './status.mjs';
-import { watchRtr, describeRtrEvents, rtrSubject, contactCaches, forContact, periodOf, describeContactEvents, contactSubject, CONTACT_A_DAY } from './rtr.mjs';
+import { watchRtr, addAddresses, describeRtrEvents, rtrSubject, contactCaches, forContact, periodOf, describeContactEvents, contactSubject, CONTACT_A_DAY } from './rtr.mjs';
 import { makeApi, httpHandler, STATUS } from './server.mjs';
 import { makeVerifier } from './verify.mjs';
 
@@ -278,12 +278,14 @@ async function pollRtr() {
   const out = watchRtr(doc, store.getState('rtr'));
   if (!out.events.length) { store.setState('rtr', out.saved); return at; }
   log(`${out.events.length} anomal${out.events.length === 1 ? 'y' : 'ies'} in the RTR session`);
+  // the message names the machine of each cache by its IP address: a cache that the monitor dials by name is looked up now
+  const events = await addAddresses(out.events);
   store.transaction(() => {
-    for (const sub of store.allActive().filter((s) => s.asn === STATUS)) outbox.enqueue(sub.id, { type: 'rtr', events: out.events });
+    for (const sub of store.allActive().filter((s) => s.asn === STATUS)) outbox.enqueue(sub.id, { type: 'rtr', events });
     // the contact of a cache that somebody else runs: the anomalies of that cache only, a few messages a day at most
     for (const sub of store.allActive()) {
       const ids = contactCaches(sub.asn);
-      const mine = ids ? forContact(out.events, ids, doc) : [];
+      const mine = ids ? forContact(events, ids, doc) : [];
       if (!mine.length) continue;
       const b = contactBudget(sub.id);
       if (b === 'skip') { log(`subscription ${sub.id}: more than ${CONTACT_A_DAY} messages to the contact of a cache in a day, this one is not sent`); continue; }
