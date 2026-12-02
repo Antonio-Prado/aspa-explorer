@@ -9,6 +9,12 @@ A few numbers were deployed and folded into the next release without a tag of th
 
 ## [Unreleased]
 
+## [1.116.2] - 2026-12-02
+
+### Changed
+
+- The guide (*Where the data comes from*) and the README name the source of the RouteViews table dumps as RouteViews asks: the project of the Network Startup Resource Center at the University of Oregon, its licence (CC BY 4.0) and its DOI, [10.7264/1y7v-2d90](https://doi.org/10.7264/1y7v-2d90).
+
 ## [1.116.1] - 2026-12-02
 
 ### Changed

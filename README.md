@@ -427,6 +427,8 @@ Thanks to Leo Vegoda of PeeringDB for suggesting the names of the ASes as toolti
 
 The RTR monitors are [RAVEN](https://github.com/nokia/bgp-routing-security-monitor) by Ritesh Mukherjee (Nokia, BSD-3-Clause), whose RIPE Labs article [*Your Router Trusts Its Validator. But Who's Watching the Validator?*](https://labs.ripe.net/author/ritesh-mukherjee/your-router-trusts-its-validator-but-whos-watching-the-validator/) prompted them (1.58.0); the [documentation of the monitor](https://ritmukhe.github.io/raven-docs/user-guide/cli-reference/#raven-rtr-monitor) links this site as a running instance. Connesi S.p.A. (AS15605) lets the site follow over RTR the two caches that it runs for its own routers, a Routinator and a StayRTR (1.86.0), Karsolink (AS204471) two of its own (1.91.0, 1.92.0), Roberto Santo the Routinator that he runs in the network of AS41720 (1.96.0), and HyperBit SRLs (AS208437) a Routinator of its own (1.99.0). The other reference caches are public RTR servers offered to the community: the ones of level66.network and of DaKnObNET in Zurich and in Amsterdam, which turned the ASPAs on in Zurich at our request, and the one of Cloudflare, whose JSON export is also one of the five validators compared. The second validator of the site is [Fort](https://github.com/NICMx/FORT-validator) by NIC México.
 
+Twenty-nine of the collectors that the valleys are read from are those of [RouteViews](https://www.routeviews.org/), the project of the Network Startup Resource Center at the University of Oregon. Their data is used under CC BY 4.0 and cited by its DOI, [10.7264/1y7v-2d90](https://doi.org/10.7264/1y7v-2d90).
+
 ## License
 
 Released under the <a href="LICENSE" target="_blank" rel="noopener">MIT License</a>.

@@ -23,16 +23,16 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/style.css?v=1.116.1">
-<script src="/status-checks.js?v=1.116.1" defer></script>
-<script src="/asnames.js?v=1.116.1" defer></script>
-<script src="/footer.js?v=1.116.1" defer></script>
+<link rel="stylesheet" href="/style.css?v=1.116.2">
+<script src="/status-checks.js?v=1.116.2" defer></script>
+<script src="/asnames.js?v=1.116.2" defer></script>
+<script src="/footer.js?v=1.116.2" defer></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to main content</a>
 <header class="wrap masthead">
   <div class="top">
-    <p class="back"><a class="brandlink" href="/" title="Back to ASPA Explorer"><img class="brand" src="/img/logo-mark.svg?v=1.116.1" alt="" width="40" height="40"><span>ASPA Explorer</span></a></p>
+    <p class="back"><a class="brandlink" href="/" title="Back to ASPA Explorer"><img class="brand" src="/img/logo-mark.svg?v=1.116.2" alt="" width="40" height="40"><span>ASPA Explorer</span></a></p>
     <nav class="topnav" aria-label="Main"><a class="sect a-look" href="/network.html">Look up</a><a class="sect a-adopt" href="/statistics.html">Adoption</a><a class="sect a-now" href="/now.html">Right now</a><a class="sect a-inc" href="/incidents.html">Incidents</a><a class="minor" href="/guide.html" aria-current="page">Guide</a><a class="minor" href="/examples.html">Examples</a><a class="minor" href="/api.html">API</a><a class="minor" href="/status.html">Status</a></nav>
   </div>
   <h1>Guide</h1>
@@ -449,7 +449,7 @@
       <li>the origin validation of a route (prefix and origin), when you check the routes seen in BGP.</li>
     </ul>
     <p>The chart of ASPAs over time, the changes and the quality checks read three more files, <code>history.json</code>, <code>events.json</code> and <code>visibility.json</code>, from <code>/api/v1/archive/</code>, a copy (made every ten minutes) of the <code>history</code> branch of the project, where a daily job adds one row and an hourly one the day's changes. The Atom feed of the changes, <code>/changes.atom</code>, comes from the same branch and is kept for ten minutes. The routes seen in BGP come from RIPEstat, in your browser, when you ask for them. The Incidents page is built once a day from the updates of one RIPE RIS collector (RIS Live) that a service on this host records.</p>
-    <p>Most numbers behind the Adoption page and the country of each AS are built once a day from public datasets: the delegation files of the five RIRs (the country and the registry of each AS number), the <a href="https://www.caida.org/catalog/datasets/as-relationships/" target="_blank" rel="noopener">CAIDA AS Relationships dataset<span class="sr-only"> (opens in a new tab)</span></a> (the size of a network, the Tier-1 list and the exchange-point ASes), the list of the ASes that the RIPE RIS collectors see, the table dumps of 50 collectors of RIPE RIS and RouteViews, the World Bank open data and, for the other side of the ASPAs, the daily copies of the routing registries and PeeringDB. The invalid announcements come from RIS Live every ten minutes, and the validators are compared every hour. The JSON, the badge and the feed of each AS are built every 15 minutes from the validator's list and the history files.</p>
+    <p>Most numbers behind the Adoption page and the country of each AS are built once a day from public datasets: the delegation files of the five RIRs (the country and the registry of each AS number), the <a href="https://www.caida.org/catalog/datasets/as-relationships/" target="_blank" rel="noopener">CAIDA AS Relationships dataset<span class="sr-only"> (opens in a new tab)</span></a> (the size of a network, the Tier-1 list and the exchange-point ASes), the list of the ASes that the RIPE RIS collectors see, the table dumps of 50 collectors of RIPE RIS and RouteViews, the World Bank open data and, for the other side of the ASPAs, the daily copies of the routing registries and PeeringDB. The table dumps of RouteViews are those of the <a href="https://www.routeviews.org/" target="_blank" rel="noopener">RouteViews project<span class="sr-only"> (opens in a new tab)</span></a> of the Network Startup Resource Center at the University of Oregon, used under CC BY 4.0 and cited by their DOI, <a href="https://doi.org/10.7264/1y7v-2d90" target="_blank" rel="noopener">10.7264/1y7v-2d90<span class="sr-only"> (opens in a new tab)</span></a>. The invalid announcements come from RIS Live every ten minutes, and the validators are compared every hour. The JSON, the badge and the feed of each AS are built every 15 minutes from the validator's list and the history files.</p>
     <p>The validator starts a new run ten minutes after the last one ends, a run takes a few minutes, and the web server keeps its answer for 2 minutes, so a new ASPA can take a little while to show up here. The <em>last validation</em> time in the header tells you how fresh the data is.</p>
   </section>
 
