@@ -9,6 +9,18 @@ A few numbers were deployed and folded into the next release without a tag of th
 
 ## [Unreleased]
 
+## [1.116.1] - 2026-12-02
+
+### Changed
+
+- *Places of valley over time* (`/api/v1/leaks-history.json`): the days from 1 September to 25 November 2026 are rebuilt in the way the days since 26 November are made, from the table dumps of 00:00 UTC of the 50 collectors (49 since 8 November, when route-views.sg had stopped), with the ASPAs known at that time and the relationships dataset of the month of the day. The rows of before were read from 30 collectors (33 since 9 November); those until 16 October were judged with the ASPAs of the day before and with one relationships dataset for all of them, the later ones were read from the latest dumps with the ASPAs of the morning. On the average of the 86 days a row has 856 M routes instead of 619 M, 1.15 M Invalid instead of 667 k and 12,884 places of valley instead of 10,187 (2,829 through a peer or a customer instead of 2,141, 7,415 gaps in ASPAs instead of 5,902). 3 November, which was missing, is there. 28 November keeps the row of the page of that day, without `rule`: one collector (decix.fra) has no table dump of 00:00 UTC on that day, its first one is of 01:28. Every row of those days has `rule` 2, `collectors` and the counts that depend on the state the ASPAs had at 00:00 (`invalid_soft`, `invalid_could`, `leak_soft`, `gap_soft`, `unclear_soft`).
+- Two things show in the rebuilt rows. The Invalid routes of 1 to 9 September and of 27 October to 2 November are about 1.7 M a day, against about 1 M on the other days: nearly all of the difference is the table of one feeder of route-views8, whose ASPA does not name the private AS numbers that its provider puts in the path; on 9 September, when that ASPA was withdrawn during the day, 892 k of the Invalid routes are Invalid with one of the two states only. And the gaps in ASPAs step up on 1 October and on 1 November, the days when the relationships dataset changes: the unclear places fall on the same days (from 2,804 to 1,457 and from 4,149 to 2,334). The note of the chart and the guide say it.
+- The numbers of the README are those of the rebuilt row of 29 October 2026.
+
+### Fixed
+
+- The note of *Places of valley over time* wrote "The 1 days" when one day only was read from the table dumps of 00:00 UTC.
+
 ## [1.116.0] - 2026-12-01
 
 ### Changed
