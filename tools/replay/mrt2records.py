@@ -3,7 +3,7 @@ entry that the parser could not read in full. Needs `mrtparse` (`pip install -r 
 usage: mrt2records.py [--mrtparse] OUT.jsonl.gz FILE.gz ...
 
 An UPDATE of a four-byte AS session with nothing odd in it (nearly all of a RIS file) is read here, byte by byte, which is
-many times faster than mrtparse. Everything else is left to mrtparse, one entry at a time: the other kinds of entry, and any
+many times faster than mrtparse; so is the same UPDATE in an entry with microseconds (BGP4MP_ET, as some RouteViews collectors write). Everything else is left to mrtparse, one entry at a time: the other kinds of entry, and any
 UPDATE where a length does not add up, a prefix has bits after its length or is there twice, or an attribute is one that
 mrtparse reads in a way of its own. So the records are those of mrtparse in every case but one: an entry that mrtparse cannot get out of, where it would stop or
 never end, is an M record. `--mrtparse` reads all of it with mrtparse, to compare the two (check_mrt2records.py does it)."""
@@ -260,9 +260,13 @@ def one(buf, p, q, when, out):
     of length zero): such an entry is an M record, as any other that could not be read in full."""
     mark = len(out)
     try:
-        if buf[p + 4:p + 8] != b"\x00\x10\x00\x04":     # BGP4MP, BGP4MP_MESSAGE_AS4
+        kind = buf[p + 4:p + 8]
+        if kind == b"\x00\x10\x00\x04":                    # BGP4MP, BGP4MP_MESSAGE_AS4
+            update(buf, p + 12, q, when, out)
+        elif kind == b"\x00\x11\x00\x04" and q - p >= 16:  # BGP4MP_ET, the same message after four bytes of microseconds
+            update(buf, p + 16, q, when, out)
+        else:
             raise Odd
-        update(buf, p + 12, q, when, out)
         return False
     except Odd:
         del out[mark:]

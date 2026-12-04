@@ -9,6 +9,10 @@ A few numbers were deployed and folded into the next release without a tag of th
 
 ## [Unreleased]
 
+### Changed
+
+- `tools/replay/mrt2records.py` reads on its fast path also the entries that carry microseconds (BGP4MP_ET), which is how the RouteViews collectors that were tried write their update files (`route-views.sydney`, `route-views.linx`, `amsix.ams`): before, every entry of such a file went to mrtparse, and a 15-minute file took about 30 seconds instead of about 3. The records are the same: five files read both ways, 20,000 entries of each read one at a time, three times, with bytes changed at random, and entries cut short, all as mrtparse gives them. Nothing changes for the files of RIPE RIS, which have no such entries (two files of `rrc12` give the same records as before).
+
 ## [1.116.2] - 2026-12-02
 
 ### Changed
