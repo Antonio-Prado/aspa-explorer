@@ -29,20 +29,34 @@
   // "1 Sep": the months in three letters (the browser writes "Sept" in British English)
   const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const dayLabel = (iso) => `${Number(iso.slice(8, 10))} ${MONTHS[Number(iso.slice(5, 7)) - 1]}`;
+  // "13 Oct 2023": the history runs over years
+  const dateLabel = (iso) => `${dayLabel(iso)} ${iso.slice(0, 4)}`;
 
   function drawHistory(box, rows) {
     const W = Math.max(280, box.clientWidth || 640), H = 200, m = { l: 62, r: 10, t: 10, b: 24 };
     const iw = W - m.l - m.r, ih = H - m.t - m.b;
     const max = Math.max(1, ...rows.flatMap((r) => SERIES.map((s) => r[s.key])));
-    const step = 10 ** Math.floor(Math.log10(max)), top = Math.ceil(max / step) * step;
-    const x = (i) => m.l + (rows.length === 1 ? iw / 2 : (iw * i) / (rows.length - 1));
+    // the top of the axis: the smallest round number over the highest point whose quarter is round as well (12,000 and not
+    // 20,000 for 10,824)
+    const step = 10 ** Math.floor(Math.log10(max)), top = [1, 1.2, 1.6, 2, 2.4, 3.2, 4, 4.8, 6, 8, 10].map((k) => k * step).find((v) => v >= max);
+    // the place of a day comes from its date, so that a day that is missing leaves its room and the years fall where they are
+    const t0 = Date.parse(rows[0].date), span = Date.parse(rows[rows.length - 1].date) - t0;
+    const xAt = (iso) => m.l + (span ? (iw * (Date.parse(iso) - t0)) / span : iw / 2);
+    const x = (i) => xAt(rows[i].date);
     const y = (v) => m.t + ih - (ih * v) / top;
-    const g = svg('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': `Places of valley through a peer or a customer and of gap, one value a day, from ${dayLabel(rows[0].date)} to ${dayLabel(rows[rows.length - 1].date)}: ${SERIES.map((s) => `${s.label} ${rows[0][s.key]} then ${rows[rows.length - 1][s.key]}`).join('; ')}.` });
+    const g = svg('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': `Places of valley through a peer or a customer and of gap, one value a day, from ${dateLabel(rows[0].date)} to ${dateLabel(rows[rows.length - 1].date)}: ${SERIES.map((s) => `${s.label} ${rows[0][s.key]} then ${rows[rows.length - 1][s.key]}`).join('; ')}.` });
     g.append(svg('text', { class: 'axistitle', transform: `translate(13 ${m.t + ih / 2}) rotate(-90)`, 'text-anchor': 'middle' }, 'Places of valley'));
     for (let v = 0; v <= top; v += top / 4) {
       g.append(svg('line', { class: 'grid', x1: m.l, x2: W - m.r, y1: y(v), y2: y(v) }), svg('text', { class: 'tick', x: m.l - 6, y: y(v) + 4, 'text-anchor': 'end' }, fmt.format(Math.round(v))));
     }
-    [0, rows.length - 1].forEach((i, k) => g.append(svg('text', { class: 'tick', x: x(i), y: H - 6, 'text-anchor': k ? 'end' : 'start' }, dayLabel(rows[i].date))));
+    [0, rows.length - 1].forEach((i, k) => g.append(svg('text', { class: 'tick', x: x(i), y: H - 6, 'text-anchor': k ? 'end' : 'start' }, dateLabel(rows[i].date))));
+    // 1 January of each year inside the series: a line, with the year at its top (under the axis it would touch the dates of the
+    // ends); left out where the next line or the end of the chart is too near for it
+    for (let yr = Number(rows[0].date.slice(0, 4)) + 1; yr <= Number(rows[rows.length - 1].date.slice(0, 4)); yr++) {
+      const at = xAt(`${yr}-01-01`), next = Math.min(xAt(`${yr + 1}-01-01`), W - m.r);
+      g.append(svg('line', { class: 'grid', x1: at, x2: at, y1: m.t, y2: m.t + ih }));
+      if (next - at > 40) g.append(svg('text', { class: 'tick', x: at + 4, y: m.t + 12, 'text-anchor': 'start' }, String(yr)));
+    }
     for (const s of SERIES) {
       g.append(svg('polyline', { class: `line ${s.cls}`, points: rows.map((r, i) => `${x(i).toFixed(1)},${y(r[s.key]).toFixed(1)}`).join(' ') }));
       if (rows.length === 1) g.append(svg('circle', { cx: x(0), cy: y(rows[0][s.key]), r: 3, fill: `var(--${s.cls})` }));
@@ -61,8 +75,8 @@
     } catch { box.replaceChildren(); $('leaks-history-note').textContent = 'The history of the valleys is not available.'; return; }
     if (!rows.length) return;
     $('leaks-history-note').textContent = rows.length < 2
-      ? 'One point a day: the history starts on ' + dayLabel(rows[0].date) + ' and grows every day.'
-      : `Places of valley, one point a day, ${rows.length} days. The places that CAIDA cannot classify (unclear) are not drawn. A change can come from the routes, from the ASPAs published that day or from the relationships dataset: when the one of a new month comes in, fewer places are unclear and the lines can step.${collectorsNote(rows)}${softNote(rows)}`;
+      ? 'One point a day: the history starts on ' + dateLabel(rows[0].date) + ' and grows every day.'
+      : `Places of valley, one point a day, ${fmt.format(rows.length)} days from ${dateLabel(rows[0].date)}. The places that CAIDA cannot classify (unclear) are not drawn. A change can come from the routes, from the ASPAs published that day or from the relationships dataset: when the one of a new month comes in, fewer places are unclear and the lines can step.${collectorsNote(rows)}${softNote(rows)}`;
     const legend = $('leaks-history-legend');
     legend.replaceChildren(...SERIES.map((s) => el('li', {}, el('span', { class: `sw ${s.cls}`, 'aria-hidden': 'true' }), el('span', { class: 'lg', text: s.label }), ' ', el('span', { class: 'lv', text: fmt.format(rows[rows.length - 1][s.key]) }))));
     drawHistory(box, rows);
@@ -70,15 +84,19 @@
     window.addEventListener('resize', () => { clearTimeout(t); t = setTimeout(() => drawHistory(box, rows), 150); });
   }
 
-  // The collectors read are not the same number every day (one that stops writing table dumps is left out): the last change
-  // of that number, for the note of the chart.
+  // The collectors read are the ones with a table dump of 00:00 UTC that day, so their number changes (going back some did not
+  // exist yet; one that stops writing table dumps is left out): for the note, the one change when there is one only, else the
+  // first and the last day and the range.
   function collectorsNote(rows) {
     const known = rows.filter((r) => typeof r.collectors === 'number');
-    let i = known.length - 1;
-    while (i > 0 && known[i].collectors === known[i - 1].collectors) i--;
-    if (i <= 0) return '';
-    const now = known[i].collectors, before = known[i - 1].collectors;
-    return ` From ${dayLabel(known[i].date)} the days are read from ${now} collectors, ${before} before${now < before ? ' (a collector that stops writing table dumps is left out)' : ''}.`;
+    const changes = known.filter((r, i) => i && r.collectors !== known[i - 1].collectors);
+    if (!changes.length) return '';
+    if (changes.length === 1) {
+      const now = changes[0].collectors, before = known[known.indexOf(changes[0]) - 1].collectors;
+      return ` From ${dateLabel(changes[0].date)} the days are read from ${now} collectors, ${before} before${now < before ? ' (a collector that stops writing table dumps is left out)' : ''}.`;
+    }
+    const n = known.map((r) => r.collectors), first = known[0], last = known[known.length - 1];
+    return ` The days are read from the collectors that have a table dump of 00:00 UTC that day, so their number changes: ${first.collectors} on ${dateLabel(first.date)}, ${last.collectors} on ${dateLabel(last.date)}, between ${Math.min(...n)} and ${Math.max(...n)} in all.`;
   }
 
   // The days rebuilt from the dumps of 00:00 UTC say how many of their places depend on the state the ASPAs had at that time

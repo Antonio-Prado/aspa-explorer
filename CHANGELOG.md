@@ -9,8 +9,12 @@ A few numbers were deployed and folded into the next release without a tag of th
 
 ## [Unreleased]
 
+## [1.117.0] - 2026-12-07
+
 ### Changed
 
+- *Places of valley over time* (`/api/v1/leaks-history.json`) starts on 13 October 2023, the first day with ASPAs in the archive, and no longer on 1 September 2026. The 1,054 days from 13 October 2023 to 31 August 2026 are built in the way of the days since 1 September: from the table dumps of 00:00 UTC, with the ASPAs known at that time and the relationships dataset of the month of the day. Each day is read from the collectors that have a table dump of 00:00 UTC that day, since going back some did not exist yet or have holes: 41 on 13 October 2023, 50 in most of 2026, between 40 and 50 in all (the `collectors` of each row). Until 28 November 2025 there are fewer than a hundred places of valley a day, since few networks had an ASPA; they pass a thousand on 9 January 2026.
+- The chart writes its dates with the year, draws a line at 1 January of each year, places each day by its date (a missing day leaves its room), ends its axis at a rounder number over the highest point (12,000 and not 20,000 for 10,824), and its note gives the first and the last number of collectors read and their range instead of the last change only. The guide, the API reference and the README say where the history starts.
 - `tools/replay/mrt2records.py` reads on its fast path also the entries that carry microseconds (BGP4MP_ET), which is how the RouteViews collectors that were tried write their update files (`route-views.sydney`, `route-views.linx`, `amsix.ams`): before, every entry of such a file went to mrtparse, and a 15-minute file took about 30 seconds instead of about 3. The records are the same: five files read both ways, 20,000 entries of each read one at a time, three times, with bytes changed at random, and entries cut short, all as mrtparse gives them. Nothing changes for the files of RIPE RIS, which have no such entries (two files of `rrc12` give the same records as before).
 
 ## [1.116.2] - 2026-12-02
