@@ -9,6 +9,10 @@ A few numbers were deployed and folded into the next release without a tag of th
 
 ## [Unreleased]
 
+### Added
+
+- A unit test that compares the verdicts of the site with those of another implementation, BIRD 3.4.1 (`scripts/test-bird-verdicts.mjs`, with its data in `scripts/fixtures/bird-aspa-verdicts.json`): 2,058 paths of the table dump of `rrc00` of 8 December 2026 at 00:00 UTC, picked without chance among the 4 million that cross an ASPA so that each pair of downstream and upstream verdicts and a few shapes (prepending, short and long paths, an AS0 ASPA) are there, with the ASPAs of that day; and every path of one to five ASes over five documentation AS numbers with four ASPAs (1,705 paths). The path check of the page (`site/verify.js`) and `GET /api/v1/verify` (`notifier/verify.mjs`, which reads the path as text), both directions, and the classifier of the places of valley, of the invalid announcements and of the incidents (`classify` of `scripts/build-leaks.mjs`, downstream) give the same verdict as BIRD on every one. The test needs only Node; `tools/bird-oracle` makes the data again with BIRD (an unprivileged BIRD with static routes and static ASPA records, no installation needed) and says how.
+
 ## [1.117.0] - 2026-12-07
 
 ### Changed
