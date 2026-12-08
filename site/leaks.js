@@ -224,6 +224,36 @@
     $('cmp-note').textContent = `Of the places seen by at least ${d.min_feeders || 3} feeders, ${pct1(s.both, st)} are seen by both projects. ${f ? `RIS has ${fmt.format(f.ris)} feeder networks, RouteViews ${fmt.format(f.rv)}, and ${fmt.format(f.both)} feed both.` : ''} A place that only one project sees is not wrong: it can come from a peer that the other has not, or from a leak that lasts a few hours, since the tables are taken at different times.`;
   }
 
+  // The exchange-point ASes, left out of the paths as the daily build leaves them out: asked once, when a place is checked again.
+  let ixpAsked = null;
+  const ixpOnce = () => (ixpAsked ||= getJson('/api/v1/adoption.json').then((a) => new Set((a && a.ixp) || [])));
+
+  // One place of valley through a peer or a customer. "check again" (site/live.js) asks the looking glass of RIPE RIS for the
+  // prefixes that the daily build kept for the place (`prefixes`, only routes of RIS); a place that only RouteViews saw has none,
+  // and a document made before the prefixes were kept has no list at all.
+  function leakRow(g) {
+    const last = el('td', {}, el('a', { href: `/network.html#path=${encodeURIComponent([...g.example].reverse().map((a) => a.slice(2)).join(' '))}&from=down`, text: 'open the path' }));
+    const row = el('tr', {},
+      el('td', {}, chip(g.from), ' ', chip(g.to)),
+      el('td', {}, ...g.between.flatMap((a, i) => (i ? [' ', chip(a)] : [chip(a)]))),
+      el('td', { text: CAIDA[g.caida] }),
+      el('td', { class: 'num', text: fmt.format(g.routes) }), el('td', { class: 'num', text: fmt.format(g.feeders) }), el('td', { class: 'num', text: fmt.format(g.origins) }),
+      last);
+    if (!Array.isArray(g.prefixes) || typeof AspaLive === 'undefined') return row;
+    if (!g.prefixes.length) { last.append(' · ', el('span', { class: 'muted', text: 'seen by RouteViews only', title: 'Check again reads the looking glass of RIPE RIS, which does not hold the routes of RouteViews' })); return row; }
+    const again = el('button', { type: 'button', class: 'linkish', text: 'check again', 'aria-expanded': 'false', title: 'Reads the routes of now from the looking glass of RIPE RIS (RIPEstat)' });
+    last.append(' · ', again);
+    let fresh = null;
+    const body = el('div', { 'aria-live': 'polite' });
+    again.addEventListener('click', async () => {
+      if (!fresh) { fresh = el('tr', { class: 'detailrow' }, el('td', { colspan: '7' }, body)); row.after(fresh); again.setAttribute('aria-expanded', 'true'); }
+      again.disabled = true;
+      // the daily build keeps at most eight prefixes for a place (PLACE_PREFIXES): a full list may not be all of them
+      try { await AspaLive.recheckInto(body, { from: g.from, to: g.to, first: g.between[0] }, g.prefixes, { ixp: await ixpOnce(), open: g.prefixes.length >= 8 }); } finally { again.disabled = false; }
+    });
+    return row;
+  }
+
   async function main() {
     if (!$('leaks-sub')) return;
     let d;
@@ -253,12 +283,7 @@
       tile('Unknown', pct(t.unknown, t.routes), 'of the routes, no ASPA to say', 'v-unknown'));
 
     const leaks = d.groups.filter((g) => g.kind === 'leak').slice(0, 15);
-    $('leak-rows').replaceChildren(...(leaks.length ? leaks.map((g) => el('tr', {},
-      el('td', {}, chip(g.from), ' ', chip(g.to)),
-      el('td', {}, ...g.between.flatMap((a, i) => (i ? [' ', chip(a)] : [chip(a)]))),
-      el('td', { text: CAIDA[g.caida] }),
-      el('td', { class: 'num', text: fmt.format(g.routes) }), el('td', { class: 'num', text: fmt.format(g.feeders) }), el('td', { class: 'num', text: fmt.format(g.origins) }),
-      el('td', {}, el('a', { href: `/network.html#path=${encodeURIComponent([...g.example].reverse().map((a) => a.slice(2)).join(' '))}&from=down`, text: 'open the path' })))) : [el('tr', {}, el('td', { colspan: '7', text: 'None.' }))]));
+    $('leak-rows').replaceChildren(...(leaks.length ? leaks.map(leakRow) : [el('tr', {}, el('td', { colspan: '7', text: 'None.' }))]));
 
     $('gap-rows').replaceChildren(...(d.gaps.length ? d.gaps.slice(0, 15).map((g) => el('tr', {},
       el('td', {}, chip(g.customer)), el('td', {}, chip(g.missing)),

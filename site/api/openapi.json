@@ -719,6 +719,15 @@
                               "type": "string",
                               "description": "AS number as ASnnn"
                             }
+                          },
+                          "prefixes": {
+                            "type": "array",
+                            "maxItems": 8,
+                            "items": {
+                              "type": "string",
+                              "description": "a prefix, as 192.0.2.0/24 or 2001:db8::/32"
+                            },
+                            "description": "The first prefixes (at most eight) whose routes had this valley at a collector of RIPE RIS; empty for a place that only RouteViews saw. Absent in documents made by earlier versions of the daily build."
                           }
                         },
                         "additionalProperties": true

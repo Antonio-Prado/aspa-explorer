@@ -52,8 +52,36 @@ export function readPeers(buf, pos, end) {
   return peers;
 }
 
-// Read a (gunzipped) MRT byte stream. onEntry(peerAs, path, length, prefixLength, isV6) is called for every route whose path is a
-// plain AS_SEQUENCE; `path` is a buffer that is reused, so copy what you keep. Resolves with the counts.
+// An IPv6 address as text, from its eight groups (numbers): the longest run of two or more zero groups (the first of runs as long)
+// written as "::", the groups in lower case without leading zeros (RFC 5952), the way RIPEstat writes them.
+export function v6Text(g) {
+  let at = -1, len = 0;
+  for (let i = 0; i < 8;) {
+    if (g[i]) { i++; continue; }
+    let j = i;
+    while (j < 8 && !g[j]) j++;
+    if (j - i >= 2 && j - i > len) { at = i; len = j - i; }
+    i = j;
+  }
+  const hex = g.map((x) => x.toString(16));
+  return at < 0 ? hex.join(':') : `${hex.slice(0, at).join(':')}::${hex.slice(at + len).join(':')}`;
+}
+
+// The prefix of a RIB record as text ("192.0.2.0/24", "2001:db8::/32"): `at` is where its bytes start, after the length. Bits past
+// the length are set to zero, as they should already be.
+export function prefixText(buf, at, plen, v6) {
+  const size = v6 ? 16 : 4, n = Math.min(Math.ceil(plen / 8), size), b = new Array(size).fill(0);
+  for (let i = 0; i < n; i++) b[i] = buf[at + i];
+  if (plen % 8 && n) b[n - 1] &= 0xff << (8 - (plen % 8));
+  if (!v6) return `${b.join('.')}/${plen}`;
+  const g = [];
+  for (let i = 0; i < 16; i += 2) g.push((b[i] << 8) | b[i + 1]);
+  return `${v6Text(g)}/${plen}`;
+}
+
+// Read a (gunzipped) MRT byte stream. onEntry(peerAs, path, length, prefixLength, isV6, prefixOf) is called for every route whose
+// path is a plain AS_SEQUENCE; `path` is a buffer that is reused, so copy what you keep; prefixOf() gives the prefix as text, made
+// only when it is asked for (call it during onEntry). Resolves with the counts.
 export async function readRib(stream, onEntry) {
   const path = new Uint32Array(MAX_PATH);
   let carry = null, peers = [];
@@ -68,7 +96,9 @@ export async function readRib(stream, onEntry) {
     const head = addPath ? 12 : 8;                    // peer, time, [path identifier,] attribute length
     pos += 4;                                         // sequence number
     const v6 = subtype === RIB_IPV6_UNICAST || subtype === RIB_IPV6_UNICAST_ADDPATH;
-    const plen = buf[pos]; pos += 1 + Math.ceil(plen / 8);
+    const plen = buf[pos], at = pos + 1; pos += 1 + Math.ceil(plen / 8);
+    let text = null;
+    const prefixOf = () => text || (text = prefixText(buf, at, plen, v6));
     const count = buf.readUInt16BE(pos); pos += 2;
     for (let i = 0; i < count && pos + head <= end; i++) {
       const peer = buf.readUInt16BE(pos);
@@ -77,7 +107,7 @@ export async function readRib(stream, onEntry) {
       pos += head + alen;
       if (n < 1) { stats.skipped++; continue; }
       stats.entries++;
-      onEntry(peers[peer] ? peers[peer].as : 0, path, n, plen, v6);
+      onEntry(peers[peer] ? peers[peer].as : 0, path, n, plen, v6, prefixOf);
     }
   };
   for await (let chunk of stream) {

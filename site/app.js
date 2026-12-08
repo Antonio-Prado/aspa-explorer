@@ -643,13 +643,22 @@ function leakPanel(rows) {
   const head = el('tr', {}, ...['Valley between', 'ASes in the valley', 'Prefixes', 'Paths', 'Routes', 'Feeders', 'Example'].map((t, i) => el('th', { scope: 'col', class: i >= 3 && i <= 5 ? 'num' : undefined, text: t })));
   const trs = list.slice(0, 10).flatMap((g) => {
     const why = el('button', { type: 'button', class: 'linkish', text: 'why?', 'aria-expanded': 'false' });
+    const again = el('button', { type: 'button', class: 'linkish', text: 'check again', 'aria-expanded': 'false', title: 'Reads the routes of now from the looking glass of RIPE RIS (RIPEstat)' });
     const row = el('tr', {},
       el('td', {}, asChip(g.from), ' ', asChip(g.to)),
       el('td', {}, ...(g.between.length ? g.between.flatMap((x, i) => (i ? [' ', asChip(x)] : [asChip(x)])) : ['–'])),
       prefixCell([...g.prefixes]),
       el('td', { class: 'num', text: fmt.format(g.paths) }), el('td', { class: 'num', text: fmt.format(g.routes) }), el('td', { class: 'num', text: fmt.format(g.feeders.size) }),
-      el('td', {}, el('a', { href: `#path=${encodeURIComponent(g.example.join(' '))}&from=down`, text: 'open the path' }), ' · ', why));
+      el('td', {}, el('a', { href: `#path=${encodeURIComponent(g.example.join(' '))}&from=down`, text: 'open the path' }), ' · ', why, ' · ', again));
     let detail = null;
+    // check again: each press reads the looking glass anew, so that a change can be followed press after press (site/live.js)
+    let fresh = null;
+    const freshBody = el('div', { 'aria-live': 'polite' });
+    again.addEventListener('click', async () => {
+      if (!fresh) { fresh = el('tr', { class: 'detailrow' }, el('td', { colspan: '7' }, freshBody)); row.after(fresh); again.setAttribute('aria-expanded', 'true'); }
+      again.disabled = true;
+      try { await AspaLive.recheckInto(freshBody, { from: g.from, to: g.to }, [...g.prefixes]); } finally { again.disabled = false; }
+    });
     why.addEventListener('click', () => {
       if (detail) { detail.hidden = !detail.hidden; why.setAttribute('aria-expanded', String(!detail.hidden)); return; }
       const body = el('div', { 'aria-live': 'polite' }, el('span', { class: 'busy', text: 'Asking the RIPE database and RIPEstat' }));
@@ -665,7 +674,7 @@ function leakPanel(rows) {
     el('section', { class: 'table-wrap card', tabindex: '0', 'aria-label': 'Valleys seen now' }, el('table', { class: 'checks live nb' },
       el('caption', { class: 'sr-only', text: 'Paths that the ASPAs show to contain a valley, grouped by the place of the valley, with the prefixes they carry and the paths, routes and feeders that see it' }),
       el('thead', {}, head), el('tbody', {}, ...trs))),
-    el('p', { class: 'hint', text: `${fmt.format(list.length)} place${list.length === 1 ? '' : 's'} of valley${list.length > 10 ? ', the ten seen by most feeders are listed' : ''}. A valley is a route that came down from a provider or a peer and went up again. It can be a route leak, a forged path or, more often, a gap in the ASPAs: look at the neighbours below before drawing a conclusion about the ASes in the valley: an ASPA that does not list one of its real providers makes valid routes look like valleys, and many of these places can be just that. The ASPAs prove a valley only where they are published, so paths of unknown verdict may hide others.` }));
+    el('p', { class: 'hint', text: `${fmt.format(list.length)} place${list.length === 1 ? '' : 's'} of valley${list.length > 10 ? ', the ten seen by most feeders are listed' : ''}. A valley is a route that came down from a provider or a peer and went up again. It can be a route leak, a forged path or, more often, a gap in the ASPAs: look at the neighbours below before drawing a conclusion about the ASes in the valley: an ASPA that does not list one of its real providers makes valid routes look like valleys, and many of these places can be just that. The ASPAs prove a valley only where they are published, so paths of unknown verdict may hide others. These places come from the snapshot above; after a change, check again reads the routes that the collectors of RIPE RIS hold now.` }));
 }
 
 // Why one place of valley, as a reading of the evidence (site/valley.js), asked when the button is pressed: the IRR objects of the ASes at the hops that

@@ -1,9 +1,9 @@
 // Unit tests for scripts/mrt.mjs and scripts/build-leaks.mjs (no dependencies). Run with: node scripts/test-leaks.mjs
 import assert from 'node:assert/strict';
 import { Readable } from 'node:stream';
-import { readRib, readAsPath, dumpTime } from './mrt.mjs';
+import { readRib, readAsPath, dumpTime, prefixText, v6Text } from './mrt.mjs';
 import { createRequire as cr } from 'node:module';
-import { Leaks, classify, spanOf, aspaMap, relations, byAs, addHistory, withRetry, intact, dumpUrl, dayDumpUrls, previousDay, pickLatestRib, rvListing, isRis, COLLECTORS, MAX_PLACES, MAX_DUMP_AGE, tooOld, ribTime, latestDumpUrl } from './build-leaks.mjs';
+import { PLACE_PREFIXES, Leaks, classify, spanOf, aspaMap, relations, byAs, addHistory, withRetry, intact, dumpUrl, dayDumpUrls, previousDay, pickLatestRib, rvListing, isRis, COLLECTORS, MAX_PLACES, MAX_DUMP_AGE, tooOld, ribTime, latestDumpUrl } from './build-leaks.mjs';
 
 let passed = 0;
 const test = async (name, fn) => { await fn(); passed++; console.log('ok  ', name); };
@@ -37,6 +37,26 @@ await test('an MRT dump: peers, AS paths, AS_SETs skipped, other records ignored
   assert.equal(stats.skipped, 1);
 });
 
+await test('the prefix of each route, as text, made only when it is asked for', async () => {
+  const got = [];
+  await readRib(Readable.from([dump]), (peerAs, path, n, plen, v6, prefixOf) => got.push([plen, v6, prefixOf(), prefixOf()]));
+  assert.deepEqual(got, [[24, false, '193.0.0.0/24', '193.0.0.0/24'], [24, false, '193.0.0.0/24', '193.0.0.0/24'], [24, true, 'c100::/24', 'c100::/24']]);
+});
+
+await test('IPv6 prefixes are written as RIPEstat writes them (RFC 5952), and bits past the length are dropped', () => {
+  assert.equal(v6Text([0x2001, 0xdb8, 0, 0, 0, 0, 0, 1]), '2001:db8::1');
+  assert.equal(v6Text([0x2001, 0xdb8, 0, 1, 1, 1, 1, 1]), '2001:db8:0:1:1:1:1:1');             // one zero group stays
+  assert.equal(v6Text([0, 0, 0, 0, 0, 0, 0, 0]), '::');
+  assert.equal(v6Text([0x2001, 0, 0, 1, 0, 0, 0, 1]), '2001:0:0:1::1');                         // the longest run
+  assert.equal(v6Text([1, 0, 0, 2, 0, 0, 3, 4]), '1::2:0:0:3:4');                                 // the first of two as long
+  assert.equal(v6Text([0x2a05, 0x3e04, 0, 0, 0, 0, 0, 0]), '2a05:3e04::');
+  assert.equal(prefixText(Buffer.from([0x2a, 0x05, 0x3e, 0x04]), 0, 32, true), '2a05:3e04::/32');
+  assert.equal(prefixText(Buffer.from([0x26, 0x02, 0xff, 0x03, 0x00, 0x1b]), 0, 48, true), '2602:ff03:1b::/48');
+  assert.equal(prefixText(Buffer.from([10, 1, 3]), 0, 23, false), '10.1.2.0/23');
+  assert.equal(prefixText(Buffer.from([]), 0, 0, false), '0.0.0.0/0');
+  assert.equal(prefixText(Buffer.from([]), 0, 0, true), '::/0');
+});
+
 await test('an AS_PATH with a segment that is not a sequence is refused', () => {
   const out = new Uint32Array(8);
   const b = Buffer.concat([Buffer.from([2, 2]), u32(5), u32(6)]);
@@ -64,6 +84,22 @@ await test('a path with a valley is invalid and is grouped by its place', () => 
   assert.deepEqual([g.from, g.to, g.between], ['AS20', 'AS40', ['AS30']]);
   assert.deepEqual([g.routes, g.feeders, g.origins, g.kind, g.caida], [2, 2, 1, 'unclear', 'unknown']);
   assert.deepEqual(g.example, ['AS50', 'AS40', 'AS30', 'AS20', 'AS10']);
+});
+
+await test('a place keeps the first prefixes that RIS saw with it, no more than PLACE_PREFIXES and none of RouteViews', () => {
+  const l = new Leaks(aspas);
+  const pf = (t) => () => t;
+  l.add(1, 'route-views2', [50, 40, 30, 20, 10], 24, false, pf('10.9.0.0/24'));             // RouteViews: the place, no prefix
+  for (let i = 0; i < PLACE_PREFIXES + 3; i++) l.add(2, 'rrc00', [50, 40, 30, 20, 10], 24, false, pf(`10.0.${i % (PLACE_PREFIXES + 2)}.0/24`));
+  l.add(3, 'rrc01', [20, 10], 24, false, () => { throw new Error('asked for the prefix of a valid route'); });
+  l.add(4, 'route-views3', [50, 40, 31, 20, 10], 24, false, pf('10.8.0.0/24'));             // a place that only RouteViews sees
+  const r = l.result();
+  const one = r.groups.find((g) => g.between[0] === 'AS30'), two = r.groups.find((g) => g.between[0] === 'AS31');
+  assert.deepEqual(one.prefixes, Array.from({ length: PLACE_PREFIXES }, (_, i) => `10.0.${i}.0/24`));
+  assert.deepEqual(two.prefixes, []);
+  const none = new Leaks(aspas);
+  none.add(1, 'rrc00', [50, 40, 30, 20, 10]);                                                    // no prefixOf: an empty list
+  assert.deepEqual(none.result().groups[0].prefixes, []);
 });
 
 await test('prepending, exchange points and a path of one AS are handled', () => {

@@ -162,6 +162,9 @@ export const MIN_V4 = 8, MIN_V6 = 16;
 const VERDICT = ['valid', 'unknown', 'invalid'];
 const HOP_BUCKETS = 9;                                             // paths of 1 to 8 ASes, and 9 or more
 export const MAX_PLACES = 500000;
+// the prefixes kept for each place of valley, the first ones seen by a collector of RIPE RIS: the page of the valleys asks the
+// looking glass of RIS (RIPEstat) for them, to check a place again with the routes of now
+export const PLACE_PREFIXES = 8;
 
 export class Leaks {
   // open: for a dump of the past, the other states that the ASPAs may have had at the time of the dump ({states: [Map], delta:
@@ -184,8 +187,9 @@ export class Leaks {
     this.fam = { v4: fam(), v6: fam() };
   }
 
-  // path: AS numbers, collector side first; feeder: the AS of the peer; collector: its name
-  add(feeder, collector, rawPath, plen, v6) {
+  // path: AS numbers, collector side first; feeder: the AS of the peer; collector: its name; prefixOf: a function that gives the
+  // prefix as text (readRib), asked only for an invalid route of a place that has fewer than PLACE_PREFIXES of them
+  add(feeder, collector, rawPath, plen, v6, prefixOf) {
     const p = [];
     for (let i = rawPath.length - 1; i >= 0; i--) {                 // origin first, prepending and IXP ASes dropped
       const a = rawPath[i];
@@ -198,6 +202,7 @@ export class Leaks {
       this.lastCollector = collector;
       this.cur = this.byCollector.get(collector) || { routes: 0, invalid: 0, feeders: new Set() };
       this.byCollector.set(collector, this.cur);
+      this.curRis = isRis(collector);
     }
     this.cur.routes++; this.cur.feeders.add(feeder);
     const k = classify(this.aspas, p);
@@ -230,10 +235,11 @@ export class Leaks {
     if (!g) {
       if (this.groups.size >= this.maxGroups) { this.omitted++; return; }
       const caida = this.relOf(from, between[0]);
-      g = { from, to, between, caida, kind: KIND[caida], routes: 0, soft: 0, feeders: new Set(), origins: new Set(), sources: new Set(), example: p.slice().reverse() };
+      g = { from, to, between, caida, kind: KIND[caida], routes: 0, soft: 0, feeders: new Set(), origins: new Set(), sources: new Set(), example: p.slice().reverse(), prefixes: [] };
       this.groups.set(key, g);
     }
     g.routes++; g.feeders.add(feeder); g.origins.add(p[0]); g.sources.add(collector);
+    if (prefixOf && this.curRis && g.prefixes.length < PLACE_PREFIXES) { const t = prefixOf(); if (!g.prefixes.includes(t)) g.prefixes.push(t); }
     if (!firm) g.soft++;
   }
 
@@ -242,7 +248,7 @@ export class Leaks {
     const list = [...this.groups.values()].map((g) => ({
       from: 'AS' + g.from, to: 'AS' + g.to, between: g.between.map((a) => 'AS' + a), caida: g.caida, kind: g.kind,
       routes: g.routes, ...(this.open ? { soft: g.soft } : {}), feeders: g.feeders.size, origins: g.origins.size,
-      example: g.example.map((a) => 'AS' + a),
+      example: g.example.map((a) => 'AS' + a), prefixes: g.prefixes,
     })).sort((a, b) => b.feeders - a.feeders || b.routes - a.routes);
     const sum = (rows, keyOf, extra) => {
       const m = new Map();
@@ -461,7 +467,7 @@ async function main() {
       if (Math.abs(taken - want) > 3600) throw new Error(`${c}: the table dump is of ${isoOf(taken)}, not of 00:00 UTC of ${dayIso}`);
     } else if (tooOld(taken, Date.now() / 1000)) { leftOut(c, taken); continue; }
     const t0 = Date.now();
-    const stats = await readRib(openDump(file), (peerAs, path, n, plen, v6) => leaks.add(peerAs, c, Array.from(path.subarray(0, n)), plen, v6));
+    const stats = await readRib(openDump(file), (peerAs, path, n, plen, v6, prefixOf) => leaks.add(peerAs, c, Array.from(path.subarray(0, n)), plen, v6, prefixOf));
     used.push({ collector: c, routes: stats.entries, built: new Date((await stat(file)).mtimeMs).toISOString().replace(/\.\d+Z$/, 'Z'), dump: isoOf(taken) });
     console.error(`${c}: ${stats.entries} routes in ${Math.round((Date.now() - t0) / 1000)} s`);
     if (dayIso && !kept) await unlink(file);         // a day of the past is read once
