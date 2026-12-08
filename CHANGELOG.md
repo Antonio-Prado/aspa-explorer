@@ -9,6 +9,8 @@ A few numbers were deployed and folded into the next release without a tag of th
 
 ## [Unreleased]
 
+## [1.118.0] - 2026-12-08
+
 ### Added
 
 - Check again: next to each place of valley, on the page of an AS (*Valleys seen now*) and on the page of the valleys (*Valleys through a peer or a customer*), a button reads the routes that the collectors of RIPE RIS hold now for the prefixes of the place (the RIPEstat looking glass, from the browser, only when pressed) and judges them with the ASPAs of that moment: the valley is still there, gone, or the prefixes have no routes. A change made to the routes can be checked a few minutes later instead of the next day or the next snapshot, press after press. The daily build keeps for each place up to eight prefixes seen with it at a collector of RIPE RIS (`prefixes` in `/api/v1/leaks.json`; empty for a place that only RouteViews saw), and the MRT reader gives the prefix of a route as text, made only when it is asked for.
