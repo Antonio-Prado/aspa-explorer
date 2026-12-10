@@ -47,7 +47,9 @@ function showTip(target, value, label, ev) {
   const name = asn ? names.known(asn) : undefined;
   if (asn && name === undefined && !tipWaits.has(asn)) {
     tipWaits.add(asn);
-    names.nameOf(asn).then(() => { tipWaits.delete(asn); if (tipOn === target && !t.hidden) showTip(target, value, label, ev); });
+    // drawn again only when a name came: a request that failed gives '' and leaves the name unknown, and drawing again
+    // would ask again at once, without end
+    names.nameOf(asn).then((n) => { tipWaits.delete(asn); if (n && tipOn === target && !t.hidden) showTip(target, value, label, ev); });
   }
   tipOn = target;
   t.replaceChildren(el('strong', { text: value }), el('span', { text: label }), ...(name ? [el('span', { class: 'trow', text: names.nameText(asn, name) })] : []));

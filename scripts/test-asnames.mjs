@@ -2,7 +2,7 @@
 import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
 
-const { asnOf, asnAt, holderOf, nameText, tooltipText, place, flagSrc, countryIn } = createRequire(import.meta.url)('../site/asnames.js');
+const { asnOf, asnAt, holderOf, nameIn, storedNames, nameText, tooltipText, place, flagSrc, countryIn } = createRequire(import.meta.url)('../site/asnames.js');
 
 let passed = 0;
 const test = (name, fn) => { fn(); passed++; console.log('ok  ', name); };
@@ -58,6 +58,29 @@ test('the name in an answer of RIPEstat as-overview', () => {
   assert.equal(holderOf({ data: {} }), '');
   assert.equal(holderOf(null), '');
   assert.equal(holderOf({ data: { holder: 'x'.repeat(500) } }).length, 200);
+});
+
+test('a request that failed gives no name (null, asked again later), an answer without a holder gives an empty one', () => {
+  const ok = { status: 'ok', data: { holder: 'AS6453 - TATA COMMUNICATIONS (AMERICA) INC', resource: '6453' } };
+  assert.equal(nameIn(true, ok), 'AS6453 - TATA COMMUNICATIONS (AMERICA) INC');
+  assert.equal(nameIn(true, { status: 'ok', data: { holder: null } }), '');
+  assert.equal(nameIn(true, { data: { holder: '' } }), '');
+  assert.equal(nameIn(false, ok), null);                                     // an HTTP error, even with a body
+  assert.equal(nameIn(true, null), null);                                    // a body that is not JSON
+  assert.equal(nameIn(true, { status: 'error', messages: [['error', 'rate limit']] }), null);
+  assert.equal(nameIn(true, { status: 'error', data: { holder: 'x' } }), null);
+  assert.equal(nameIn(true, { status: 'ok' }), null);
+  assert.equal(nameIn(true, 'text'), null);
+});
+
+test('the names kept in the tab: the empty ones (requests that failed, before 1.118.1) and anything else odd are left out', () => {
+  assert.deepEqual(storedNames('{"6453":"","3356":"LEVEL3","1299":"TWELVE99 Arelion Sweden AB"}'), [['1299', 'TWELVE99 Arelion Sweden AB'], ['3356', 'LEVEL3']]);   // numeric keys come in their order
+  assert.deepEqual(storedNames('{"6453":"  ","x":"a","0":"zero","3356":null,"174":7}'), []);
+  assert.deepEqual(storedNames(null), []);
+  assert.deepEqual(storedNames(''), []);
+  assert.deepEqual(storedNames('not json'), []);
+  assert.deepEqual(storedNames('["3356"]'), []);
+  assert.deepEqual(storedNames('null'), []);
 });
 
 test('the text of the tooltip, and none without a name', () => {

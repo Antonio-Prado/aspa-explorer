@@ -9,6 +9,12 @@ A few numbers were deployed and folded into the next release without a tag of th
 
 ## [Unreleased]
 
+## [1.118.1] - 2026-12-10
+
+### Fixed
+
+- The name of an AS under the pointer (`site/asnames.js`): a request to RIPEstat that failed (no network, an error of RIPEstat, its limit of requests) was kept as "no name" for the rest of the life of the tab, in `sessionStorage` too, so the box of that AS never came again, not even after reloading the page (seen with AS6453 on the page of AS41327). A failure is no longer kept: the AS is asked again when the pointer comes back to it, at most once every 30 seconds, and the empty names kept by the versions before are not read back. The tooltip of the charts of the statistics draws itself again only when a name arrives, so that a failure does not make it ask again and again.
+
 ## [1.118.0] - 2026-12-08
 
 ### Added

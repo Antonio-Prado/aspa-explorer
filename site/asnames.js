@@ -40,6 +40,23 @@
     return typeof h === 'string' ? h.trim().slice(0, 200) : '';
   }
 
+  // The name that a request to as-overview gave: ok is that of the HTTP answer, json its body (null when it was not
+  // JSON). '' when RIPEstat answered and the registry has no name, null when there was no answer to read (an HTTP
+  // error, a body that is not an answer of RIPEstat, status "error"): that is no name, and the AS is asked again later.
+  function nameIn(ok, json) {
+    if (!ok || !json || typeof json !== 'object' || json.status === 'error' || !json.data || typeof json.data !== 'object') return null;
+    return holderOf(json);
+  }
+
+  // The names kept in sessionStorage (a JSON object, asn -> name), without the empty ones: until 1.118.0 a request that
+  // failed was kept there as an empty name, and the name of that AS then never came for the rest of the tab's life.
+  function storedNames(text) {
+    let o;
+    try { o = JSON.parse(text || '{}'); } catch { return []; }
+    if (!o || typeof o !== 'object' || Array.isArray(o)) return [];
+    return Object.entries(o).filter(([k, v]) => /^[1-9]\d{0,9}$/.test(k) && typeof v === 'string' && v.trim() !== '');
+  }
+
   // The name without the number: some registries (ARIN) start it with the number again ("AS6453 - TATA ...").
   function nameText(asn, holder) {
     return String(holder || '').replace(new RegExp(`^AS${asn}(?![0-9])\\s*-?\\s*`, 'i'), '').trim();
@@ -74,21 +91,30 @@
     return m && m[1] !== 'ZZ' ? m[1] : '';
   }
 
-  const api = { asnOf, asnAt, holderOf, nameText, tooltipText, place, flagSrc, countryIn };
+  const api = { asnOf, asnAt, holderOf, nameIn, storedNames, nameText, tooltipText, place, flagSrc, countryIn };
   if (typeof module !== 'undefined' && module.exports) { module.exports = api; return; }
 
-  const names = new Map();         // asn -> name ('' when the registry has none or the request failed)
-  const asked = new Map();         // asn -> Promise of the name
-  try { for (const [k, v] of Object.entries(JSON.parse(sessionStorage.getItem(STORE) || '{}'))) names.set(k, v); } catch { /* no storage */ }
-  const save = () => { try { sessionStorage.setItem(STORE, JSON.stringify(Object.fromEntries(names))); } catch { /* full or blocked */ } };
+  const names = new Map();         // asn -> name, from an answer of RIPEstat ('' when the registry has none)
+  const asked = new Map();         // asn -> Promise of the name ('' while a request that failed waits to be made again)
+  try { for (const [k, v] of storedNames(sessionStorage.getItem(STORE))) names.set(k, v); } catch { /* no storage */ }
+  // only the names that are there: an empty one costs one more request on the next page, and is never stuck
+  const save = () => { try { sessionStorage.setItem(STORE, JSON.stringify(Object.fromEntries([...names].filter(([, v]) => v)))); } catch { /* full or blocked */ } };
 
+  // A request that failed (no network, an error of RIPEstat, its limit of requests) gives no name this time and is kept
+  // for RETRY_MS, so that the pointer going over the AS again does not ask at once; then the AS is asked again.
+  const RETRY_MS = 30000;
   function nameOf(asn) {
     if (names.has(asn)) return Promise.resolve(names.get(asn));
     if (!asked.has(asn)) {
       asked.set(asn, fetch(API + asn, { headers: { Accept: 'application/json' } })
-        .then((r) => (r.ok ? r.json() : null))
-        .then((j) => holderOf(j), () => '')
-        .then((name) => { names.set(asn, name); save(); return name; }));
+        .then((r) => r.json().then((j) => nameIn(r.ok, j), () => null))
+        .catch(() => null)
+        .then((name) => {
+          if (name === null) { setTimeout(() => asked.delete(asn), RETRY_MS); return ''; }
+          names.set(asn, name);
+          save();
+          return name;
+        }));
     }
     return asked.get(asn);
   }
