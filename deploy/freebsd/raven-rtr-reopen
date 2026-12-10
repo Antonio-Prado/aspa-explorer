@@ -1,0 +1,11 @@
+#!/bin/sh
+# Run by newsyslog after it rotated a log of the RAVEN RTR monitors (newsyslog-raven-rtr.conf): sends SIGHUP to the daemon(8) of
+# each profile of raven_rtr (its pid file is the one of rc.subr), which opens its log again (daemon -H, in the rc script). A daemon
+# whose log was not rotated opens the same file again, which changes nothing. Install as /usr/local/sbin/raven-rtr-reopen (root, 755).
+for f in /var/run/raven_rtr.pid /var/run/raven_rtr.*.pid; do
+  [ -f "$f" ] || continue
+  pid=$(cat "$f" 2>/dev/null)
+  case $pid in '' | *[!0-9]*) continue ;; esac
+  kill -HUP "$pid" 2>/dev/null
+done
+exit 0

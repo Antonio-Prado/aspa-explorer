@@ -9,6 +9,10 @@ A few numbers were deployed and folded into the next release without a tag of th
 
 ## [Unreleased]
 
+### Fixed
+
+- The logs of the RAVEN RTR monitors (`/var/log/raven-rtr.<profile>.log`) are rotated. The rule used until now had no `G` flag, so newsyslog took the pattern for the name of one file, made an empty file with that name, and never rotated the logs; and the rc script ran daemon(8) without `-H`, so a rotated log would have kept the output. Now `deploy/freebsd/raven_rtr` runs daemon with `-H`, `deploy/freebsd/newsyslog-raven-rtr.conf` rotates the logs at 1000 KB (60 compressed files for each profile, mode 644) and `deploy/freebsd/raven-rtr-reopen` makes each daemon open its log again after a rotation.
+
 ## [1.118.1] - 2026-12-10
 
 ### Fixed

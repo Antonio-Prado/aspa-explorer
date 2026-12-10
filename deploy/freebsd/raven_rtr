@@ -26,6 +26,10 @@
 # Without profiles a single monitor runs with the plain variables and writes straight into raven_rtr_dir. daemon(8) supervises and
 # restarts the process; chroot(8) with -u only drops privileges to the service user (the root directory stays /). The variable is
 # not called raven_rtr_user because rc.subr would then run daemon itself as that user.
+#
+# daemon -H opens the log of the profile again on SIGHUP, so that newsyslog can rotate it: newsyslog-raven-rtr.conf rotates
+# /var/log/raven-rtr.*.log and runs raven-rtr-reopen, which sends SIGHUP to the daemon of each profile. Without -H a rotated log
+# would keep the output, and once compressed and removed the output would be lost.
 . /etc/rc.subr
 name=raven_rtr
 rcvar=raven_rtr_enable
@@ -64,7 +68,7 @@ else
 fi
 
 command=/usr/sbin/daemon
-command_args="-r -R 30 -P ${pidfile} -o ${logfile} /usr/sbin/chroot -u ${raven_rtr_runas} -g ${raven_rtr_runas} -G ${raven_rtr_runas} / /usr/local/bin/raven rtr monitor --cache ${raven_rtr_cache} --transport ${raven_rtr_transport} --rtr-version ${raven_rtr_rtr_version} --log-file ${raven_rtr_dir}/rtr-telemetry.ndjson --anomaly-snapshot ${raven_rtr_dir}/anomaly-baseline.json --prometheus ${raven_rtr_prometheus} --log-format json"
+command_args="-r -R 30 -H -P ${pidfile} -o ${logfile} /usr/sbin/chroot -u ${raven_rtr_runas} -g ${raven_rtr_runas} -G ${raven_rtr_runas} / /usr/local/bin/raven rtr monitor --cache ${raven_rtr_cache} --transport ${raven_rtr_transport} --rtr-version ${raven_rtr_rtr_version} --log-file ${raven_rtr_dir}/rtr-telemetry.ndjson --anomaly-snapshot ${raven_rtr_dir}/anomaly-baseline.json --prometheus ${raven_rtr_prometheus} --log-format json"
 raven_dir_precmd() {
   install -d -o ${raven_rtr_runas} -g ${raven_rtr_runas} -m 755 "${raven_rtr_dir}"
 }

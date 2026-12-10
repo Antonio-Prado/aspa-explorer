@@ -364,7 +364,8 @@ docs/                          validation-known-incidents.md, the detectors over
 deploy/nginx/                  server blocks and proxy cache zone (aspa.conf), the proxy settings shared by
                                the data endpoints (rpki-proxy.conf) and the security headers
 deploy/freebsd/                rc scripts of the notifier, of the Atlas service and of the stream of the Incidents page, daily
-                               refresh of the pkg vulnerability database, newsyslog rules for nginx
+                               refresh of the pkg vulnerability database, newsyslog rules for nginx and for the logs of the
+                               RAVEN RTR monitors (rc script raven_rtr, with raven-rtr-reopen)
 assets/                        logo, screenshots and credit logos used in this README
 .gitlab/, .gitlab-ci.yml       issue and merge request templates, and the CI pipeline
 eslint.config.mjs              security rules for the browser code (no innerHTML, eval, ...)
