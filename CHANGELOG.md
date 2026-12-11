@@ -9,6 +9,12 @@ A few numbers were deployed and folded into the next release without a tag of th
 
 ## [Unreleased]
 
+## [1.119.1] - 2026-12-11
+
+### Changed
+
+- The footer no longer has the Contribute link. The repository on GitHub is still one click away, from the release and the last commit in the same line.
+
 ## [1.119.0] - 2026-12-11
 
 ### Added
