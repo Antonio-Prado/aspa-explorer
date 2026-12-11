@@ -9,6 +9,12 @@ A few numbers were deployed and folded into the next release without a tag of th
 
 ## [Unreleased]
 
+## [1.119.0] - 2026-12-11
+
+### Added
+
+- *Places of valley over time* (Right now, *Valleys today*) has a time window, as the chart of the incidents by day: buttons for the last 30 days, 90 days and 12 months and for all the days, two dates, and a drag of the pointer over the chart from the first day wanted to the last one; two clicks show every day again. The vertical axis is made for the days drawn, so that the small numbers of the first years can be read, and the lines of the years become lines of the months when the window is a year or less. With the pointer on the chart, a box says the day and its numbers: the places through a peer or a customer, the gaps in ASPAs, all the places with the unclear ones, and the collectors read that day. A chart drawn while its section was closed is drawn again for the real width when the section is opened.
+
 ### Fixed
 
 - The logs of the RAVEN RTR monitors (`/var/log/raven-rtr.<profile>.log`) are rotated. The rule used until now had no `G` flag, so newsyslog took the pattern for the name of one file, made an empty file with that name, and never rotated the logs; and the rc script ran daemon(8) without `-H`, so a rotated log would have kept the output. Now `deploy/freebsd/raven_rtr` runs daemon with `-H`, `deploy/freebsd/newsyslog-raven-rtr.conf` rotates the logs at 1000 KB (60 compressed files for each profile, mode 644) and `deploy/freebsd/raven-rtr-reopen` makes each daemon open its log again after a rotation.

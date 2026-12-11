@@ -26,42 +26,180 @@
   // eslint-disable-next-line no-restricted-syntax -- the element builder: its keys come from the code that calls it
   const svg = (tag, attrs, ...kids) => { const n = document.createElementNS(SVG, tag); for (const [k, v] of Object.entries(attrs || {})) n.setAttribute(k, v); n.append(...kids); return n; };
   const SERIES = [{ key: 'leak', label: 'Via peer or customer', cls: 's1' }, { key: 'gap', label: 'Gaps in ASPAs', cls: 's2' }];
+  // the label inside a sentence: only its first letter goes down ("gaps in ASPAs")
+  const lower = (t) => t.charAt(0).toLowerCase() + t.slice(1);
   // "1 Sep": the months in three letters (the browser writes "Sept" in British English)
   const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const dayLabel = (iso) => `${Number(iso.slice(8, 10))} ${MONTHS[Number(iso.slice(5, 7)) - 1]}`;
   // "13 Oct 2023": the history runs over years
   const dateLabel = (iso) => `${dayLabel(iso)} ${iso.slice(0, 4)}`;
 
-  function drawHistory(box, rows) {
-    const W = Math.max(280, box.clientWidth || 640), H = 200, m = { l: 62, r: 10, t: 10, b: 24 };
-    const iw = W - m.l - m.r, ih = H - m.t - m.b;
-    const max = Math.max(1, ...rows.flatMap((r) => SERIES.map((s) => r[s.key])));
-    // the top of the axis: the smallest round number over the highest point whose quarter is round as well (12,000 and not
-    // 20,000 for 10,824)
-    const step = 10 ** Math.floor(Math.log10(max)), top = [1, 1.2, 1.6, 2, 2.4, 3.2, 4, 4.8, 6, 8, 10].map((k) => k * step).find((v) => v >= max);
-    // the place of a day comes from its date, so that a day that is missing leaves its room and the years fall where they are
-    const t0 = Date.parse(rows[0].date), span = Date.parse(rows[rows.length - 1].date) - t0;
-    const xAt = (iso) => m.l + (span ? (iw * (Date.parse(iso) - t0)) / span : iw / 2);
-    const x = (i) => xAt(rows[i].date);
-    const y = (v) => m.t + ih - (ih * v) / top;
-    const g = svg('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': `Places of valley through a peer or a customer and of gap, one value a day, from ${dateLabel(rows[0].date)} to ${dateLabel(rows[rows.length - 1].date)}: ${SERIES.map((s) => `${s.label} ${rows[0][s.key]} then ${rows[rows.length - 1][s.key]}`).join('; ')}.` });
-    g.append(svg('text', { class: 'axistitle', transform: `translate(13 ${m.t + ih / 2}) rotate(-90)`, 'text-anchor': 'middle' }, 'Places of valley'));
-    for (let v = 0; v <= top; v += top / 4) {
-      g.append(svg('line', { class: 'grid', x1: m.l, x2: W - m.r, y1: y(v), y2: y(v) }), svg('text', { class: 'tick', x: m.l - 6, y: y(v) + 4, 'text-anchor': 'end' }, fmt.format(Math.round(v))));
-    }
-    [0, rows.length - 1].forEach((i, k) => g.append(svg('text', { class: 'tick', x: x(i), y: H - 6, 'text-anchor': k ? 'end' : 'start' }, dateLabel(rows[i].date))));
-    // 1 January of each year inside the series: a line, with the year at its top (under the axis it would touch the dates of the
-    // ends); left out where the next line or the end of the chart is too near for it
-    for (let yr = Number(rows[0].date.slice(0, 4)) + 1; yr <= Number(rows[rows.length - 1].date.slice(0, 4)); yr++) {
-      const at = xAt(`${yr}-01-01`), next = Math.min(xAt(`${yr + 1}-01-01`), W - m.r);
-      g.append(svg('line', { class: 'grid', x1: at, x2: at, y1: m.t, y2: m.t + ih }));
-      if (next - at > 40) g.append(svg('text', { class: 'tick', x: at + 4, y: m.t + 12, 'text-anchor': 'start' }, String(yr)));
-    }
-    for (const s of SERIES) {
-      g.append(svg('polyline', { class: `line ${s.cls}`, points: rows.map((r, i) => `${x(i).toFixed(1)},${y(r[s.key]).toFixed(1)}`).join(' ') }));
-      if (rows.length === 1) g.append(svg('circle', { cx: x(0), cy: y(rows[0][s.key]), r: 3, fill: `var(--${s.cls})` }));
-    }
-    box.replaceChildren(g);
+  const DAY = 86400e3;
+
+  // The chart of the history, with a time window: the days from `a` to `b` (numbers of the day, 0 is the first day of the
+  // history), all of them at the start. The buttons and the two dates choose another window, and so does a drag of the pointer
+  // over the chart, from the first day wanted to the last one; two clicks show every day again. With the pointer on the chart,
+  // a box says the day and its numbers. The vertical axis is made for the days in the window, so that a stretch of small numbers
+  // (the first years) can be read.
+  function historyChart(box, rows) {
+    const t0 = Date.parse(rows[0].date), n = Math.round((Date.parse(rows[rows.length - 1].date) - t0) / DAY) + 1;
+    const dn = (iso) => Math.round((Date.parse(iso) - t0) / DAY);
+    const iso = (i) => new Date(t0 + i * DAY).toISOString().slice(0, 10);
+    const days = rows.map((r) => dn(r.date));
+    let a = 0, b = n - 1;
+    const from = $('leaks-history-from'), to = $('leaks-history-to');
+    const buttons = [...document.querySelectorAll('#leaks-history-range [data-range]')];
+    for (const f of [from, to]) if (f) { f.min = iso(0); f.max = iso(n - 1); }
+    const press = (v) => buttons.forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.range === v)));
+
+    const show = () => {
+      if (from) from.value = iso(a);
+      if (to) to.value = iso(b);
+      const inside = rows.filter((r, k) => days[k] >= a && days[k] <= b);
+      const W = Math.max(280, box.clientWidth || 640), H = 200, m = { l: 62, r: 10, t: 10, b: 24 };
+      const iw = W - m.l - m.r, ih = H - m.t - m.b;
+      const max = Math.max(0, ...inside.flatMap((r) => SERIES.map((s) => r[s.key])));
+      // the top of the axis: the smallest round number over the highest point whose quarter is round as well (12,000 and not
+      // 20,000 for 10,824); under 40, a multiple of 4, so that the four steps are whole numbers
+      const step = 10 ** Math.floor(Math.log10(Math.max(1, max)));
+      const top = max <= 40 ? Math.max(4, 4 * Math.ceil(max / 4)) : [1, 1.2, 1.6, 2, 2.4, 3.2, 4, 4.8, 6, 8, 10].map((k) => k * step).find((v) => v >= max);
+      // the place of a day comes from its date, so that a day that is missing leaves its room and the years fall where they are
+      const span = b - a;
+      const x = (i) => m.l + (span ? (iw * (i - a)) / span : iw / 2);
+      const y = (v) => m.t + ih - (ih * v) / top;
+      const g = svg('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': `Places of valley through a peer or a customer and of gap, one value a day, from ${dateLabel(iso(a))} to ${dateLabel(iso(b))}${inside.length ? `: ${SERIES.map((s) => `${lower(s.label)} ${fmt.format(inside[inside.length - 1][s.key])} on the last day`).join(', ')}` : ': no day in this window'}.` });
+      g.append(svg('text', { class: 'axistitle', transform: `translate(13 ${m.t + ih / 2}) rotate(-90)`, 'text-anchor': 'middle' }, 'Places of valley'));
+      for (let k = 0; k <= 4; k++) {
+        const v = (top * k) / 4;
+        g.append(svg('line', { class: 'grid', x1: m.l, x2: W - m.r, y1: y(v), y2: y(v) }), svg('text', { class: 'tick', x: m.l - 6, y: y(v) + 4, 'text-anchor': 'end' }, fmt.format(Math.round(v))));
+      }
+      g.append(svg('text', { class: 'tick', x: m.l, y: H - 6, 'text-anchor': 'start' }, dateLabel(iso(a))), svg('text', { class: 'tick', x: W - m.r, y: H - 6, 'text-anchor': 'end' }, dateLabel(iso(b))));
+      // a line on 1 January of each year inside the window, with the year at its top (under the axis it would touch the dates
+      // of the ends), or on the first of each month when the window is a year or less; a name is left out where the next
+      // line or the end of the chart is too near for it
+      const months = span <= 400;
+      const lines = [];
+      for (let t = new Date(Date.UTC(Number(iso(a).slice(0, 4)), months ? Number(iso(a).slice(5, 7)) : 12, 1)); ; t.setUTCMonth(t.getUTCMonth() + (months ? 1 : 12))) {
+        const i = Math.round((t.getTime() - t0) / DAY);
+        if (i > b) break;
+        if (i > a) lines.push([i, months ? `${MONTHS[t.getUTCMonth()]}${t.getUTCMonth() ? '' : ` ${t.getUTCFullYear()}`}` : String(t.getUTCFullYear())]);
+      }
+      lines.forEach(([i, text], k) => {
+        const at = x(i), next = k + 1 < lines.length ? x(lines[k + 1][0]) : W - m.r;
+        g.append(svg('line', { class: 'grid', x1: at, x2: at, y1: m.t, y2: m.t + ih }));
+        if (next - at > (text.length > 4 ? 64 : 40)) g.append(svg('text', { class: 'tick', x: at + 4, y: m.t + 12, 'text-anchor': 'start' }, text));
+      });
+      for (const s of SERIES) {
+        if (inside.length > 1) g.append(svg('polyline', { class: `line ${s.cls}`, points: inside.map((r) => `${x(dn(r.date)).toFixed(1)},${y(r[s.key]).toFixed(1)}`).join(' ') }));
+        else if (inside.length === 1) g.append(svg('circle', { cx: x(dn(inside[0].date)), cy: y(inside[0][s.key]), r: 3, fill: `var(--${s.cls})` }));
+      }
+      const cross = svg('line', { class: 'crossline', y1: m.t, y2: m.t + ih, visibility: 'hidden' });
+      const marks = SERIES.map((s) => svg('circle', { class: `dot ${s.cls}`, r: 4, visibility: 'hidden' }));
+      // the days that the pointer is dragged over, from the day it was pressed on: they become the time window when it is let go
+      const band = svg('rect', { class: 'zoomband', y: m.t, height: ih, visibility: 'hidden' });
+      g.append(band, cross, ...marks);
+      const tip = el('div', { class: 'ctip wide', hidden: '' }, el('strong', {}),
+        ...SERIES.map((s) => el('span', { class: 'crow' }, el('i', { class: `sw ${s.cls}`, 'aria-hidden': 'true' }), el('span', {}))), el('span', {}));
+      box.replaceChildren(g, tip);
+      const title = tip.firstChild, rowsOf = SERIES.map((_, k) => tip.children[k + 1].lastChild), more = tip.lastChild;
+      const hide = () => { tip.hidden = true; for (const z of [cross, ...marks]) z.setAttribute('visibility', 'hidden'); };
+      const place = (cx, cy) => {
+        const r = g.getBoundingClientRect(), left = (cx / W) * r.width, tw = tip.offsetWidth;
+        tip.style.left = `${Math.max(0, Math.min(r.width - tw, left + 12 + tw > r.width ? left - 12 - tw : left + 12))}px`;
+        tip.style.top = `${Math.max(0, Math.min(r.height - tip.offsetHeight, (cy / H) * r.height - tip.offsetHeight - 8))}px`;
+      };
+      // the day under the pointer, in the window
+      const dayAt = (e) => {
+        const r = g.getBoundingClientRect();
+        if (!r.width) return -1;
+        const px = ((e.clientX - r.left) / r.width) * W;
+        return Math.max(a, Math.min(b, Math.round(a + (span ? ((px - m.l) / iw) * span : 0))));
+      };
+      // the day of the history nearest to the pointer: a day that is missing gives the one next to it
+      const nearest = (i) => {
+        let best = null;
+        for (const r of inside) if (!best || Math.abs(dn(r.date) - i) < Math.abs(dn(best.date) - i)) best = r;
+        return best;
+      };
+      const point = (e) => {
+        const i = dayAt(e);
+        if (i < 0) return -1;
+        const r = nearest(i);
+        if (!r) { hide(); return i; }
+        const cx = x(dn(r.date));
+        cross.setAttribute('x1', cx); cross.setAttribute('x2', cx); cross.setAttribute('visibility', 'visible');
+        SERIES.forEach((s, k) => {
+          marks[k].setAttribute('cx', cx); marks[k].setAttribute('cy', y(r[s.key])); marks[k].setAttribute('visibility', 'visible');
+          rowsOf[k].textContent = `${fmt.format(r[s.key])} ${lower(s.label)}`;
+        });
+        title.textContent = dateLabel(r.date);
+        const parts = [`${fmt.format(r.places)} places in all, ${fmt.format(r.unclear)} unclear`];
+        if (typeof r.collectors === 'number') parts.push(`${r.collectors} collectors`);
+        more.textContent = parts.join('; ');
+        more.hidden = false;
+        tip.hidden = false;
+        place(cx, Math.min(...SERIES.map((s) => y(r[s.key]))));
+        return i;
+      };
+      // A press and a drag over the days choose them as the time window (the same as the two dates). A drag that the browser
+      // takes for itself (the page scrolled with a finger) is dropped.
+      let drag = null;
+      const over = (i) => {
+        const lo = Math.min(drag.i, i), hi = Math.max(drag.i, i);
+        band.setAttribute('x', x(lo)); band.setAttribute('width', Math.max(1, x(hi) - x(lo))); band.setAttribute('visibility', 'visible');
+        for (const z of [cross, ...marks]) z.setAttribute('visibility', 'hidden');
+        title.textContent = `${fmt.format(hi - lo + 1)} days`;
+        rowsOf.forEach((z) => { z.parentNode.style.display = 'none'; });
+        more.textContent = `${dateLabel(iso(lo))} to ${dateLabel(iso(hi))}: let go to look at these days`;
+        tip.hidden = false;
+        place(x(hi), m.t + 8);
+      };
+      const drop = () => { drag = null; band.setAttribute('visibility', 'hidden'); rowsOf.forEach((z) => { z.parentNode.style.display = ''; }); };
+      box.onpointerdown = (e) => {
+        if (e.button) return;                                       // the first button only
+        const i = point(e);
+        if (i < 0) return;
+        drag = { i, x: e.clientX, moved: false };
+        try { box.setPointerCapture(e.pointerId); } catch { /* a pointer that cannot be kept: the drag ends at the edge */ }
+      };
+      box.onpointermove = (e) => {
+        if (!drag) { point(e); return; }
+        const i = dayAt(e);
+        if (i < 0) return;
+        if (Math.abs(e.clientX - drag.x) > 4) drag.moved = true;
+        if (drag.moved) over(i); else point(e);
+      };
+      box.onpointerup = (e) => {
+        if (!drag) return;
+        const from0 = drag.i, moved = drag.moved, i = dayAt(e);
+        drop();
+        if (moved && i >= 0 && i !== from0) { a = Math.min(from0, i); b = Math.max(from0, i); press(null); show(); return; }
+        point(e);
+      };
+      box.onpointercancel = () => { drop(); hide(); };
+      box.onpointerleave = () => { if (!drag) hide(); };
+      // two clicks: every day again
+      box.ondblclick = () => { if (a === 0 && b === n - 1) return; a = 0; b = n - 1; press('0'); show(); };
+    };
+
+    // the window: a button for the last days, or the two dates
+    const last = n - 1;
+    buttons.forEach((z) => z.addEventListener('click', () => {
+      const k = Number(z.dataset.range);
+      b = last; a = k ? Math.max(0, last - k + 1) : 0;
+      press(z.dataset.range);
+      show();
+    }));
+    const dated = () => {
+      const i = (f, other) => (f && /^\d{4}-\d{2}-\d{2}$/.test(f.value) ? Math.max(0, Math.min(n - 1, dn(f.value))) : other);
+      const p = i(from, a), q = i(to, b);
+      a = Math.min(p, q); b = Math.max(p, q);
+      press(null);
+      show();
+    };
+    for (const f of [from, to]) if (f) f.addEventListener('change', dated);
+    show();
+    return show;
   }
 
   async function history() {
@@ -76,12 +214,17 @@
     if (!rows.length) return;
     $('leaks-history-note').textContent = rows.length < 2
       ? 'One point a day: the history starts on ' + dateLabel(rows[0].date) + ' and grows every day.'
-      : `Places of valley, one point a day, ${fmt.format(rows.length)} days from ${dateLabel(rows[0].date)}. The places that CAIDA cannot classify (unclear) are not drawn. A change can come from the routes, from the ASPAs published that day or from the relationships dataset: when the one of a new month comes in, fewer places are unclear and the lines can step.${collectorsNote(rows)}${softNote(rows)}`;
+      : `Places of valley, one point a day, ${fmt.format(rows.length)} days from ${dateLabel(rows[0].date)}. The places that CAIDA cannot classify (unclear) are not drawn. A change can come from the routes, from the ASPAs published that day or from the relationships dataset: when the one of a new month comes in, fewer places are unclear and the lines can step.${collectorsNote(rows)}${softNote(rows)} Move the pointer over the chart for the numbers of a day; a drag from one day to another shows only those days, and so do the buttons and the two dates (two clicks: all of them again).`;
     const legend = $('leaks-history-legend');
     legend.replaceChildren(...SERIES.map((s) => el('li', {}, el('span', { class: `sw ${s.cls}`, 'aria-hidden': 'true' }), el('span', { class: 'lg', text: s.label }), ' ', el('span', { class: 'lv', text: fmt.format(rows[rows.length - 1][s.key]) }))));
-    drawHistory(box, rows);
+    const range = $('leaks-history-range');
+    if (range) range.style.display = rows.length < 2 ? 'none' : '';      // .histctl is a flex box: the hidden attribute would not hide it
+    const redraw = historyChart(box, rows);
     let t = 0;
-    window.addEventListener('resize', () => { clearTimeout(t); t = setTimeout(() => drawHistory(box, rows), 150); });
+    window.addEventListener('resize', () => { clearTimeout(t); t = setTimeout(redraw, 150); });
+    // drawn while its section was closed it took a width of its own: drawn again for the real one when the section is opened
+    const more = $('leaks-more');
+    if (more) more.addEventListener('toggle', () => { if (more.open) redraw(); });
   }
 
   // The collectors read are the ones with a table dump of 00:00 UTC that day, so their number changes (going back some did not
