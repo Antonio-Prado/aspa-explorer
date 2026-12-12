@@ -9,6 +9,13 @@ A few numbers were deployed and folded into the next release without a tag of th
 
 ## [Unreleased]
 
+## [1.119.2] - 2026-12-12
+
+### Fixed
+
+- On the Status page, *Availability by month* cut the names of the parts inside a word when the page was narrower than the three months need (at 760 pixels the column was left with the width of three letters). A name now breaks only between two words: when there is no room, the note of late and down goes under its percentage, and on a phone the table scrolls sideways. The table *with the stretches* above it did the same on a phone, and cut the percentages too: its names and numbers are whole now, and the two long titles take two lines.
+- The note under *Networks with an ASPA over time* (State of ASPA) still said that an ASPA of a network that is not seen in BGP counts as unknown. Since 1.114.2 it is counted where its number was registered, seen in BGP or not, and unknown is left to the numbers that no registry lists as allocated: the note says so, as the guide already did.
+
 ## [1.119.1] - 2026-12-11
 
 ### Changed

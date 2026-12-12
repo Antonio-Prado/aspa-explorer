@@ -916,6 +916,12 @@ details.deeper > .inner { padding: 0 0.9rem 0.9rem; }
 .status-part > h2 { margin-top: 0; }
 #months-box { margin-top: 1.5rem; }
 #months-box > section { padding: 0 0.9rem 0.9rem; }
+/* the name of a part is never cut inside a word: when the months do not fit, the note of late and down goes under its percentage, and then the table scrolls */
+#mo-table tbody th, #uptable th { overflow-wrap: normal; word-break: normal; min-width: 8rem; }
+#up-table-box thead th { white-space: normal; overflow-wrap: normal; }     /* "Late stretches" may take two lines, which leaves the room to the names */
+#uptable td { overflow-wrap: normal; white-space: nowrap; }
+#mo-table tr:not(.total) td.num { white-space: normal; }
+#mo-table td.num .hint { display: inline-block; white-space: nowrap; margin: 0 0 0 0.3em; }
 #up-table-box { margin-top: 1rem; }
 
 /* 1.73: a colour for each area of the site. It marks the area in the menu, the top of its pages (a bar and a tint) and its
