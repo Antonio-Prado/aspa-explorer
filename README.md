@@ -47,7 +47,7 @@
   </tr>
   <tr>
     <td width="50%"><img src="assets/screenshots/pathcheck-dark.jpg" alt="Checking the AS path 3356 1299 680: the verdict and the hop-by-hop table"></td>
-    <td width="50%"><img src="assets/screenshots/routes-dark.jpg" alt="The routes seen in BGP for AS3333: its seven prefixes checked against the ROAs (all valid), then the distinct AS paths checked against the ASPAs"></td>
+    <td width="50%"><img src="assets/screenshots/routes-dark.jpg" alt="The routes seen in BGP for AS3333: its eight prefixes checked against the ROAs (all valid), then the distinct AS paths checked against the ASPAs"></td>
   </tr>
   <tr>
     <td align="center"><sub>AS path check: verdict and hop-by-hop reasons</sub></td>
@@ -85,7 +85,7 @@
   </tr>
   <tr>
     <td width="50%"><img src="assets/screenshots/leaks-dark.jpg" alt="Valleys today: the invalid routes of the collectors, grouped by the place of the valley, with the ASes inside it"></td>
-    <td width="50%"><img src="assets/screenshots/validators-dark.jpg" alt="Validators compared: the customers whose providers differ between the Routinator and the Fort of this site, rpki-client and the rpki-client of Cloudflare"></td>
+    <td width="50%"><img src="assets/screenshots/validators-dark.jpg" alt="Validators compared: the customers whose providers differ between the Routinator and the Fort of this site, the Routinator of AS59715, rpki-client and the rpki-client of Cloudflare"></td>
   </tr>
   <tr>
     <td align="center"><sub>Valleys seen today in the table dumps</sub></td>
@@ -100,13 +100,13 @@
     <td align="center"><sub>Compare two dates for an AS</sub></td>
   </tr>
   <tr>
-    <td colspan="2" align="center"><img src="assets/screenshots/rtr-dark.jpg" width="70%" alt="The validator as a router sees it: the session, the last sync, the VRPs and ASPAs over RTR, the syncs and the anomalies, and the table of the thirteen caches side by side, each with who runs it, the flag and the number of its AS, the software and the version of RTR: Routinator and Fort of the site, the caches of SBTAP, Connesi, Karsolink and Roberto Santo, and the public servers of level66.network, DaKnObNET in Zurich and in Amsterdam, and Cloudflare"></td>
+    <td colspan="2" align="center"><img src="assets/screenshots/rtr-dark.jpg" width="70%" alt="The validator as a router sees it: the session, the last sync, the VRPs and ASPAs over RTR, the syncs and the anomalies, and the table of the fourteen caches side by side, each with who runs it, the flag and the number of its AS, the software and the version of RTR: Routinator and Fort of the site, the caches of SBTAP, Connesi, Karsolink, Roberto Santo and HyperBit, and the public servers of level66.network, DaKnObNET in Zurich and in Amsterdam, and Cloudflare"></td>
   </tr>
   <tr>
     <td colspan="2" align="center"><sub>The validator as a router sees it, with the caches side by side</sub></td>
   </tr>
   <tr>
-    <td colspan="2" align="center"><img src="assets/screenshots/collectors-dark.jpg" width="70%" alt="Collectors compared: a bar for each collector of RIPE RIS and RouteViews (33 when the picture was taken) with the places of valley it sees"></td>
+    <td colspan="2" align="center"><img src="assets/screenshots/collectors-dark.jpg" width="70%" alt="Collectors compared: a bar for each collector of RIPE RIS and RouteViews (50 when the picture was taken, 21 and 29) with the places of valley it sees"></td>
   </tr>
   <tr>
     <td colspan="2" align="center"><sub>The collectors compared, and RIPE RIS against RouteViews on the same places</sub></td>
@@ -143,7 +143,7 @@
   </tr>
   <tr>
     <td width="50%"><img src="assets/screenshots/report-dark.jpg" alt="A shared result: the summary, the table of paths and the note that the report is unverified"></td>
-    <td width="50%"><img src="assets/screenshots/peek-light.jpg" alt="The quick look at AS3356: no ASPA, named as a provider by 229 ASPAs, seen in BGP"></td>
+    <td width="50%"><img src="assets/screenshots/peek-light.jpg" alt="The quick look at AS3356: no ASPA, named as a provider by 249 ASPAs, seen in BGP"></td>
   </tr>
   <tr>
     <td align="center"><sub>A shared result, at a link of its own</sub></td>
@@ -168,7 +168,7 @@
     <td colspan="2" align="center"><sub>Tromboning, IPv4 and IPv6 on the same probes: the reading of each family first, the comparison after</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="assets/screenshots/incidents-dark.jpg" alt="The Incidents page: 4,267,431 incidents in forty days of rrc00, the tiles (Invalid with the ASPAs of the day 0.7%, Unknown 95%) and the table by type, with the types of the survey under each class"></td>
+    <td width="50%"><img src="assets/screenshots/incidents-dark.jpg" alt="The Incidents page, the table by type of incident for 1,157 days of rrc00: each class with the types of the survey under it, the incidents, and the verdicts with the ASPAs of the time (routing leaks: 0.1% Invalid, 99% Unknown) and with complete ASPAs"></td>
     <td width="50%"><img src="assets/screenshots/incidents-chart-dark.jpg" alt="The chart of the Incidents page: the share of the incidents that would be Invalid against the share of the networks that publish an ASPA, the networks with the most customers first or in random order, without the persistent valleys"></td>
   </tr>
   <tr>

@@ -9,6 +9,13 @@ A few numbers were deployed and folded into the next release without a tag of th
 
 ## [Unreleased]
 
+## [1.119.4] - 2026-12-12
+
+### Changed
+
+- The guide says what *check again* answers when not every prefix of a place could be read: *not on the prefixes read*, and not *gone*. On the page of an AS that is a place with more than 24 prefixes, or a read that failed; on *Valleys today*, a place whose eight prefixes kept by the job of the day may not be all it has. The page already answered so, and the wiki said it.
+- The screenshots of the README are taken again from the site as it is today, 32 of 35: the two of the tromboning test, which would start real measurements, and the one of a shared result are the ones of before. Their descriptions have the numbers of today: fourteen RTR caches, 50 collectors, five validators.
+
 ## [1.119.3] - 2026-12-12
 
 ### Fixed
