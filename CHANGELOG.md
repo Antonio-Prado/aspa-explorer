@@ -9,6 +9,12 @@ A few numbers were deployed and folded into the next release without a tag of th
 
 ## [Unreleased]
 
+## [1.119.3] - 2026-12-12
+
+### Fixed
+
+- On a screen narrower than about 340 pixels (a phone 320 pixels wide), a visitor with a long IPv6 address had a page that scrolled sideways: *Your IP* in the footer could not go on two lines, and the address ran past the edge. The label and the address now take two lines when one is not enough, and the address breaks only where even that is too narrow. With an IPv4 address, and on a wider screen, the footer is as before.
+
 ## [1.119.2] - 2026-12-12
 
 ### Fixed

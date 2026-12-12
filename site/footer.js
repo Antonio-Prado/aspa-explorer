@@ -44,7 +44,9 @@
   ipLink.title = 'Look up this address in RIPEstat';
   const releaseItem = item(true, releaseLink);
   const commitItem = item(true, commitLink);
-  const ipItem = item(true, 'Your IP: ', ipLink);
+  // An IPv6 address can be longer than a phone is wide: this item alone may go on two lines, the label first and the address under it
+  const ipItem = item(true, 'Your\u00a0IP: ', ipLink);
+  ipItem.classList.add('long');
   const items = [releaseItem, commitItem, item(false, link('https://www.unipd.it/en/privacy', 'Privacy')), item(false, link('/guide.html#accessibility', 'Accessibility')), item(false, 'Cite: ', link('https://doi.org/10.5281/zenodo.23450622', 'doi:10.5281/zenodo.23450622')), ipItem];
   // A space between the items gives the browser a place to break the line on narrow screens
   const build = el('p', { class: 'build' });

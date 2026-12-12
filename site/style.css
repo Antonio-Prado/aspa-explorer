@@ -560,6 +560,8 @@ table.live thead th { white-space: nowrap; }
 .tabpanel:focus-visible { outline-offset: -2px; }
 .foot .build { max-width: none; }
 .foot .build .item { white-space: nowrap; }
+/* the visitor's address: a full IPv6 one does not fit in a line of a narrow phone. The item stays in one piece while it fits in a line of its own, and only then goes on two */
+.foot .build .item.long:not([hidden]) { display: inline-block; max-width: 100%; white-space: normal; vertical-align: top; }
 td.muted, td span.muted { color: var(--muted); }
 
 /* the dot next to Status in the menu */
