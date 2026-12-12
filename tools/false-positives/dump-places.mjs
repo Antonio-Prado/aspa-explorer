@@ -8,7 +8,7 @@
 //
 // Writes OUT_DIR/places-YYYYMMDD.json: {day, aspas, collectors, total, places: [...]}.
 import { createRequire } from 'node:module';
-import { mkdir, readFile, writeFile, rename, unlink, stat } from 'node:fs/promises';
+import { mkdir, writeFile, rename, unlink, stat } from 'node:fs/promises';
 import { createWriteStream } from 'node:fs';
 import { pipeline } from 'node:stream/promises';
 import { Readable } from 'node:stream';
@@ -19,7 +19,6 @@ import { stateFor, stateBefore } from './state.mjs';
 
 const require = createRequire(import.meta.url);
 const { verify } = require('../../site/verify.js');
-const DATA = (process.env.FP_DATA || new URL('./data/', import.meta.url).pathname);
 const UA = 'aspa-explorer';
 const MAX_PATHS = 8;
 
@@ -55,7 +54,8 @@ async function main() {
   const iso = `${day.slice(0, 4)}-${day.slice(4, 6)}-${day.slice(6)}`;
   const state = (mode === 'before' ? stateBefore() : stateFor())(iso);
   const aspas = aspaMap([...state].map(([customer, providers]) => ({ customer, providers })));
-  const ixp = new Set(JSON.parse(await readFile(join(DATA, 'adoption.json'), 'utf8')).ixp || []);
+  // the paths are read as a router reads them (from 1.120.0): an AS of an exchange point stays in them when its route server
+  // put it there, and the ASPA verification treats it as a provider of its members
   const groups = new Map();
   const total = { routes: 0, valid: 0, unknown: 0, invalid: 0 };
   const VERDICT = ['valid', 'unknown', 'invalid'];
@@ -68,7 +68,7 @@ async function main() {
     const t0 = Date.now();
     const stats = await readRib(openDump(file), (feeder, path, n, plen, v6) => {
       const p = [];
-      for (let i = n - 1; i >= 0; i--) { const a = path[i]; if (ixp.has(a)) continue; if (p[p.length - 1] !== a) p.push(a); }
+      for (let i = n - 1; i >= 0; i--) { const a = path[i]; if (p[p.length - 1] !== a) p.push(a); }   // only prepending is dropped
       total.routes++;
       const k = classify(aspas, p);
       total[VERDICT[k]]++;

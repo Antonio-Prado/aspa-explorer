@@ -454,7 +454,9 @@ async function main() {
       // the dump that the run of today keeps in the cache is the one of 00:00 UTC for many collectors: when it says that time
       // it is read as it is, and stays there (the row of the day is written right after the page of the day: run-leaks.sh)
       const ofToday = join(cache, `dump-${c}.${ext}`);
-      if ((await dumpTime(ofToday).catch(() => null)) === Date.parse(`${dayIso}T00:00:00Z`) / 1000) { file = ofToday; kept = true; } else await downloadDay(c, dayFlag, file);
+      // (or the one of 23:59:59 of the day before, which some collectors write instead: within the hour that is accepted below)
+      const at = await dumpTime(ofToday).catch(() => null);
+      if (at !== null && Math.abs(at - Date.parse(`${dayIso}T00:00:00Z`) / 1000) <= 3600) { file = ofToday; kept = true; } else await downloadDay(c, dayFlag, file);
     } else if (!(await fresh(file, 4 * 3600e3))) {
       let url;
       try { url = await withRetry(() => latestDumpUrl(c).catch((err) => { if (err.code === 'NO_RIB') return null; throw err; })); } catch (err) { throw new Error(`${c}: ${err.message}`); }

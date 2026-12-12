@@ -33,6 +33,7 @@ const feat = [
   ['caida_provider', 'CAIDA has the missing AS as a provider of the customer', (r) => r.evidence[0].caida === 'provider'],
   ['caida_none', 'CAIDA has a peer or a customer at both ends', (r) => r.evidence.every((e) => e.caida === 'peer' || e.caida === 'customer')],
   ['irr_transit', 'The IRR says transit at one of the two ends', (r) => r.evidence.some((e) => e.irr_transit)],
+  ['route_server', 'The missing AS is in the list of exchange-point ASes (maybe a route server)', (r) => r.evidence.some((e) => e.route_server)],
   ['short', 'Seen on one or two days', (r) => r.days <= 2 && !r.censored],
   ['long', 'Seen on more than seven days', (r) => r.days > 7],
   ['many_feeders', 'Seen by three or more feeders on a day', (r) => r.max_feeders >= 3],

@@ -9,8 +9,12 @@
 //     places of the dumps never get this class;
 //   2 probable false positive: evidence of transit at a failing end, and persistent or seen by several feeders;
 //   5 the rest.
-// The evidence stays in columns next to the class. IRR objects are today's (the registries keep no history); IXP ASes are
-// dropped from the paths; the scrubbing list is by hand. Data files are read from FP_DATA (default ./data next to this file).
+// The evidence stays in columns next to the class. IRR objects are today's (the registries keep no history); the paths are read
+// as a router reads them (from 1.120.0 the ASes of the exchange points are no longer dropped): an AS of the list of exchange
+// points that is missing at a failing end, and that CAIDA does not have as a provider, is `route_server` evidence, which counts
+// as evidence of transit, since a route server that puts its own AS in the paths is a provider for the ASPA verification (the
+// list cannot tell a route server from a network that peers, so the column says which places rest on it); the scrubbing list
+// is by hand. Data files are read from FP_DATA (default ./data next to this file).
 //
 //   node classify.mjs OUT_DIR
 import { createRequire } from 'node:module';
@@ -118,13 +122,16 @@ async function irrRoles(wanted, ixp) {
 }
 
 // the evidence that p carries c upwards (p a transit provider of c)
-function evidence(c, p, relOf, irr) {
+function evidence(c, p, relOf, irr, ixp = new Set()) {
   const caida = relOf(c, p);                                   // 'provider' when p is a provider of c
   const rc = irr[c], rp = irr[p];
   const fromC = rc && rc.rules ? codeOf(rc, p) : null;          // what c's object says about p
   const fromP = rp && rp.rules ? codeOf(rp, c) : null;          // what p's object says about c
   const irrTransit = fromC === 't' || fromC === 'b' || fromP === 'c';
-  return { c, p, caida, irr_c: fromC, irr_p: fromP, transit: caida === 'provider' || irrTransit, irr_transit: irrTransit };
+  // an AS of the list of exchange points that is in the path: a route server that puts its own AS there is a provider of its
+  // members for the ASPA verification (NetIX, which CAIDA has as a provider, is evidence of transit already)
+  const routeServer = ixp.has(p) && caida !== 'provider';
+  return { c, p, caida, irr_c: fromC, irr_p: fromP, transit: caida === 'provider' || irrTransit || routeServer, irr_transit: irrTransit, route_server: routeServer };
 }
 
 // the failing ends of a place: the AS where the up ramp stops lacks the first AS between, the one where the down ramp stops lacks the last
@@ -195,7 +202,7 @@ async function main() {
   for (const a of agg.values()) {
     const relOf = caida(a.first);
     const ends = endsOf(a.from, a.between, a.to);
-    const ev = ends.map((e) => ({ end: e.end, ...evidence(e.c, e.p, relOf, irr) }));
+    const ev = ends.map((e) => ({ end: e.end, ...evidence(e.c, e.p, relOf, irr, ixp) }));
     const full = addDays(a.first, WINDOW) <= lastEvent;
     const fix = fixOf([...a.paths.values()], a.first, state, ends);
     const sibling = ends.some((e) => org.get(e.c) && org.get(e.c) === org.get(e.p));
@@ -229,7 +236,7 @@ async function main() {
     const alone = classify(state(iso).map, [i.from, i.by, i.to]) === 2;
     if (!alone) { incRows.push({ ...i, day: iso, alone: false, cls: 'n/a' }); continue; }
     const fix = fixOf([[i.from, i.by, i.to]], iso, state, ends);
-    const ev = ends.map((e) => ({ end: e.end, ...evidence(e.c, e.p, relOf, irr) }));
+    const ev = ends.map((e) => ({ end: e.end, ...evidence(e.c, e.p, relOf, irr, ixp) }));
     const sibling = ends.some((e) => org.get(e.c) && org.get(e.c) === org.get(e.p));
     const dur = (Date.parse(i.end.replace(' ', 'T') + 'Z') - Date.parse(i.start.replace(' ', 'T') + 'Z')) / 1000;
     const full = addDays(iso, WINDOW) <= lastEvent;
