@@ -104,9 +104,13 @@ test('the IRR against the ASPA: what is in both, what is only in one', () => {
   assert.equal(c.comparable, true);
   // AS0 is not a provider
   assert.deepEqual(compare([0], roles(CONNESI)).onlyAspa, []);
-  // a provider of the ASPA that the object calls a peer or an exchange point is said apart
+  // a provider of the ASPA that the object calls a peer is said apart, and so is an intermediary (import-via), in practice a route server
   const p = compare([31034, 196959], roles(CONNESI));
-  assert.deepEqual(p.onlyAspaIsPeerOrIxp, [31034, 196959]);
+  assert.deepEqual(p.onlyAspaIsPeer, [31034, 196959]);
+  assert.deepEqual(p.onlyAspaIsIntermediary, []);
+  const via = compare([57463, 6939], roles(attrs('remarks: IXP', 'import-via: AS57463 from AS-ANY accept ANY')));
+  assert.deepEqual(via.onlyAspaIsIntermediary, [57463]);
+  assert.deepEqual(via.onlyAspaIsPeer, []);
 });
 
 test('what the object says about one neighbour', () => {

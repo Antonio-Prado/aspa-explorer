@@ -102,8 +102,8 @@
 
   // A place of valley checked again. place: {from, to, first} ('AS…'; `first`, the AS right after the climb, only where it tells
   // places apart too, as on the page of the valleys); now: Map prefix -> lookingGlassPaths, for the prefixes that could be read;
-  // aspas: Map customer -> Set of providers; verify: the procedure (site/verify.js); ixp: AS numbers left out of the paths, as
-  // where the place was found. Each prefix gets its routes now, the ones that still have this valley (same), a valley in another
+  // aspas: Map customer -> Set of providers; verify: the procedure (site/verify.js); ixp: AS numbers left out of the paths, only for
+  // a place found by a daily build of before 1.120.0, which left the ASes of the exchange points out (now every AS stays, as in a router). Each prefix gets its routes now, the ones that still have this valley (same), a valley in another
   // place (other) or none (fine). `state`: 'still', 'gone' (routes, none with this valley), 'withdrawn' (no route at all) or
   // 'unread' (no prefix could be read).
   function recheckPlace(place, now, aspas, verify, ixp = new Set()) {
@@ -158,7 +158,8 @@
 
   // "Check again": the looking glass of RIPE RIS (RIPEstat, four prefixes at a time) and the ASPAs of now (/data/aspas.json),
   // asked when the button is pressed, and the place judged again; the result is written into `box`. opts: {ixp: Set of AS
-  // numbers left out of the paths, open: true when `prefixes` may not be all the prefixes of the place}.
+  // numbers left out of the paths (only for a place of a build of before 1.120.0), open: true when `prefixes` may not be all the
+  // prefixes of the place}.
   const LG = 'https://stat.ripe.net/data/looking-glass/data.json?resource=';
   const hhmm = (iso) => `${new Date(iso).toISOString().slice(11, 16)} UTC`;
   function node(tag, attrs, ...kids) {

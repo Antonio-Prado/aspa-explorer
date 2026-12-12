@@ -135,10 +135,12 @@ test('check again: a valley not on the prefixes read is gone only when they are 
   assert.equal(recheckWords(still, 0, 5, true).lead, 'Still there.');
 });
 
-test('check again: the exchange-point ASes are left out of the paths, as where the place was found', () => {
+test('check again: the paths as they are, a route server in them too; a list of ASes to leave out only for a place of a build of before', () => {
   const now = new Map([['10.0.0.0/24', lookingGlassPaths(lgOf('10.0.0.0/24', '50 40 30 6695 20 10'), '10.0.0.0/24')]]);
-  assert.equal(recheckPlace(place, now, aspas, verify, new Set([6695])).same, 1);
-  assert.equal(recheckPlace(place, now, aspas, verify).same, 0);
+  const asIs = recheckPlace(place, now, aspas, verify);
+  assert.equal(asIs.same, 0);                                                   // AS6695 is in the path: the valley is another place
+  assert.equal(asIs.other, 1);
+  assert.equal(recheckPlace(place, now, aspas, verify, new Set([6695])).same, 1);   // as a build of before 1.120.0 found it
 });
 
 test('check again: the prefixes asked, once each, the shortest first, at most RECHECK_MAX', () => {

@@ -71,7 +71,10 @@ const placeKey = (p) => `${p.role}|${p.from}|${p.to}|${p.between.join(' ')}`;
 // The collectors that a build of the valleys read, as one string to compare two builds with, or null when the file does not
 // name them. When they are not the ones of the build before (a collector added to the list, one left out because it writes no
 // table dump, one that came back) the places that appear are not news: every AS gets a new baseline, as if `seen` were empty.
-export const collectorsKey = (doc) => (doc && Array.isArray(doc.collectors) && doc.collectors.every((c) => typeof c === 'string') ? [...doc.collectors].sort().join(',') : null);
+// The way the paths are read is part of it: from 1.120.0 the build keeps the ASes of the exchange points in the paths and says
+// so ("ixp": "kept"), and the places that this alone brings are not news either. A file without the field gives the key of before.
+export const collectorsKey = (doc) => (doc && Array.isArray(doc.collectors) && doc.collectors.every((c) => typeof c === 'string')
+  ? [...doc.collectors].sort().join(',') + (doc.ixp === 'kept' ? ';ixp=kept' : '') : null);
 export const seenFor = (saved, key) => (key !== null && saved && saved.collectors !== key ? null : (saved ? saved.seen : null));
 
 export function newPlaces(byAs, asns, seen) {

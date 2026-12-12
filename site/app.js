@@ -1274,7 +1274,8 @@ function graphBlock(as) {
       const routes = data.bgp_state || [];
       const ctx = await getEvidenceCtx();
       const ev = AspaEvidence.analyse(routes, asNum(as), ctx || {});
-      observed = [...ev].map(([n, e]) => ({ asn: 'AS' + n, label: e.label === 'provider' || e.label === 'weak' ? e.label : 'none', paths: e.paths })).sort((x, y) => y.paths - x.paths);
+      // an exchange-point AS right above the origin is a lead, as weak evidence is: a provider for ASPA only if it is a route server of which the origin is a client
+      observed = [...ev].map(([n, e]) => ({ asn: 'AS' + n, label: e.routeServer ? 'weak' : e.label === 'provider' || e.label === 'weak' ? e.label : 'none', paths: e.paths })).sort((x, y) => y.paths - x.paths);
       draw();
       const listed = new Set([...(own ? own.providers : []), ...(byProvider.get(as) || [])]);
       const extra = observed.filter((o) => !listed.has(o.asn)).length;
@@ -1391,6 +1392,7 @@ function neighbourPanel(origin, rows, ev) {
   const evTds = new Map();
   const evCell = (n) => {
     const x = evOf(n);
+    if (x && x.routeServer) return el('td', {}, el('span', { class: 'badge v-unknown', text: 'route server?', title: `In the list of exchange-point ASes and right above ${as} in ${fmt.format(x.paths)} path${x.paths === 1 ? '' : 's'}: if it is the route server of an exchange where ${as} is a client, it puts its own AS in the paths, and the ASPA verification treats it as a provider` }));
     if (!x || x.label === 'few' || x.label === 'none') return el('td', { class: 'muted', text: '–', title: !x || x.label === 'few' ? 'too few paths to tell' : 'no route of this AS goes through it to a Tier-1: no evidence' });
     const title = `${fmt.format(x.viaT1)} of ${fmt.format(x.informative)} paths reach a Tier-1 through it, seen by ${fmt.format(x.feeders)} feeder${x.feeders === 1 ? '' : 's'}`;
     return el('td', {}, el('span', { class: 'badge ' + (x.label === 'provider' ? 'v-valid' : 'v-unknown'), text: x.label, title }));
@@ -1411,6 +1413,12 @@ function neighbourPanel(origin, rows, ev) {
   if (ev) {
     const strong = list.filter(([n]) => (evOf(n) || {}).label === 'provider').map(([n]) => n);
     if (!listed && strong.length) notes.push(`Routes of ${as} go through ${strong.slice(0, 6).join(', ')}${strong.length > 6 ? ` and ${strong.length - 6} more` : ''} up to a Tier-1: they look like its providers, the ones to list in its ASPA.`);
+    const serversOut = list.filter(([n]) => (evOf(n) || {}).routeServer && (!listed || !listed.has(n)));
+    if (serversOut.length) {
+      const one = serversOut.length === 1, names = serversOut.map(([n]) => n).join(', ');
+      const bad = serversOut.reduce((k, [, e]) => k + e.Invalid, 0);
+      notes.push(`${names} ${one ? 'is' : 'are'} in the list of exchange-point ASes and right above ${as} in the paths, not listed in ${listed ? 'its ASPA' : 'an ASPA'}. If ${one ? 'it is the route server' : 'they are route servers'} of an exchange where ${as} is a client, ${one ? 'it puts its' : 'they put their'} own AS in the paths, and the ASPA verification treats such a route server as a provider: ${listed ? `the ASPA of ${as}` : `an ASPA of ${as}`} would have to list ${one ? 'it' : 'them'} (see the examples page)${bad ? `; ${fmt.format(bad)} of the routes through ${one ? 'it' : 'them'} ${bad === 1 ? 'is' : 'are'} Invalid now` : ''}. The same AS number can also be a network that peers or sells transit: a peer is not listed.`);
+    }
     const missing = strong.filter((n) => listed && !listed.has(n));
     if (missing.length) notes.push(`${missing.join(', ')} ${missing.length === 1 ? 'seems' : 'seem'} to be ${missing.length === 1 ? 'a provider' : 'providers'} of ${as} that its ASPA does not list: where the ASPA is checked, the routes that go through ${missing.length === 1 ? 'it' : 'them'} do not pass.`);
   }
@@ -1439,7 +1447,7 @@ function registryButton(origin, shown, listed, evOf, tds) {
       const caida = rel && rel.providers ? (rel.providers[origin] || []) : null;
       const missing = [];
       for (const [n] of shown) {
-        const x = evOf(n), rd = AspaValley.neighbourReading(Boolean(listed && listed.has(n)), Number(n.slice(2)), r, caida, x ? x.label : null);
+        const x = evOf(n), rd = AspaValley.neighbourReading(Boolean(listed && listed.has(n)), Number(n.slice(2)), r, caida, x ? (x.routeServer ? 'route server' : x.label) : null);
         const cls = rd.kind === 'agrees' ? 'v-valid' : rd.kind.endsWith('missing') ? 'v-unknown' : null;
         const td = tds.get(n);
         if (!td || rd.kind === 'none') continue;
@@ -1474,7 +1482,9 @@ function suggestPanel(origin, ev, listed) {
   if (s.add.length) bits.push(`Seen as ${s.add.length === 1 ? 'a provider' : 'providers'} but not in its ASPA: ${names(s.add)}. Add ${s.add.length === 1 ? 'it' : 'them'} if ${s.add.length === 1 ? 'it is' : 'they are'} really your upstream.`);
   if (s.keepUnseen.length) bits.push(`In its ASPA but not seen: ${names(s.keepUnseen)}. Keep ${s.keepUnseen.length === 1 ? 'it' : 'them'} for a backup provider or one the collectors do not see.`);
   if (s.check.length) bits.push(`Weak evidence, to check by hand before adding: ${names(s.check)}.`);
-  if (s.zero) bits.push(`${as} declares AS0 (no transit provider) today: an ASPA with AS0 and other providers contradicts itself, and validators may read it differently, so replace it rather than extend it.`);
+  if (s.addRouteServers.length) { const one = s.addRouteServers.length === 1; bits.push(`Right above ${as} in the paths and in the list of exchange-point ASes, to check by hand: ${names(s.addRouteServers)}. If ${one ? 'it is the route server' : 'they are route servers'} of an exchange where ${as} is a client, ${one ? 'it puts its' : 'they put their'} own AS in the paths and ${one ? 'counts' : 'count'} as a provider for ASPA: add ${one ? 'it' : 'them'} then (see the examples page). The same AS number can also be a network that peers, which is not listed.`); }
+  if (s.zero && s.routeServers.length) bits.push(`${as} declares AS0 (no transit provider). A network that is a client of a route server that puts its own AS in the paths lists the route server instead of AS0.`);
+  else if (s.zero) bits.push(`${as} declares AS0 (no transit provider) today: an ASPA with AS0 and other providers contradicts itself, and validators may read it differently, so replace it rather than extend it.`);
   kids.push(...bits.map((x) => el('p', { class: 'hint', text: x })));
   if (s.list.length) kids.push(copyField(`Providers of ${as}`, s.list.join(' ')),
     el('p', { class: 'hint' }, 'It is a proposal from what the collectors see, not a verdict. Check it with ', el('a', { href: '/examples.html#check', text: 'the checker' }), ' and publish it as ', el('a', { href: '/examples.html#publish', text: 'the examples page' }), ' explains.'));
@@ -1714,8 +1724,9 @@ async function renderLiveRoutes(text) {
 
 // Compare an AS on two days (site/history.js): its providers, the ASPAs that name it and, for the last 60 days, its places of valley.
 const isoDay = (d) => d.toISOString().slice(0, 10);
+// the places of one day ({as, ixp}: `ixp` is 'kept' from the build that keeps the ASes of the exchange points in the paths)
 async function dayPlaces(day) {
-  try { return (await getJson(`/api/v1/leaks-by-as/${day.replaceAll('-', '')}.json`)).as || null; } catch { return null; }
+  try { const d = await getJson(`/api/v1/leaks-by-as/${day.replaceAll('-', '')}.json`); return d.as ? { as: d.as, ixp: d.ixp || null } : null; } catch { return null; }
 }
 function compareBlock(as) {
   const today = isoDay(new Date());
@@ -1750,11 +1761,12 @@ function compareBlock(as) {
     const last = out.lastChild;
     if (!pa || !pb) last.textContent = 'Places of valley: one of the two days has no daily file. The files are kept for the last 60 days, and the file of today comes with the daily build, at about 05:30 UTC.';
     else {
-      const p = AspaHistory.comparePlaces(pa, pb, as);
+      const p = AspaHistory.comparePlaces(pa.as, pb.as, as);
       const row = (x) => el('li', {}, x.role === 'gap' ? `its ASPA seems to miss ${x.between[0]}` : `inside a valley between ${x.from} and ${x.to} (${x.between.join(' ')})`, ` · ${x.feeders} feeders`);
       last.replaceWith(el('div', {}, el('p', { text: `Places of valley that involve ${as}: ${p.added.length} new, ${p.gone.length} gone, ${p.kept} still there.` }),
         ...(p.added.length ? [el('p', { text: 'New:' }), el('ul', {}, ...p.added.slice(0, 5).map(row))] : []),
-        ...(p.gone.length ? [el('p', { text: 'Gone:' }), el('ul', {}, ...p.gone.slice(0, 5).map(row))] : [])));
+        ...(p.gone.length ? [el('p', { text: 'Gone:' }), el('ul', {}, ...p.gone.slice(0, 5).map(row))] : []),
+        ...(pa.ixp !== pb.ixp ? [el('p', { class: 'hint', text: 'The two days do not read the paths in the same way: the earlier one left the ASes of the exchange points out of them, the later one keeps them, as a router does. A place with one of those ASes in it can be new, or gone, only because of that.' })] : [])));
     }
     btn.disabled = false;
   });
@@ -1848,7 +1860,7 @@ function irrBlock(as) {
       if (!own) kids.push(el('p', { text: `${as} publishes no ASPA. The transit providers above are the ones that it would list.` }));
       else {
         if (c.onlyIrr.length) kids.push(line('In the IRR as transit, not in the ASPA', c.onlyIrr, `The ASPA may miss a provider: routes that reach the collectors through it come out as valleys.${c.onlyIrrProbable.length ? ` ${c.onlyIrrProbable.map((x) => 'AS' + x).join(', ')} ${c.onlyIrrProbable.length === 1 ? 'is' : 'are'} only a probable transit provider in the object.` : ''}`));
-        if (c.onlyAspa.length) kids.push(line('In the ASPA, not said to be transit in the IRR', c.onlyAspa, [c.onlyAspaIsPeerOrIxp.length && `${c.onlyAspaIsPeerOrIxp.map((x) => 'AS' + x).join(', ')} ${c.onlyAspaIsPeerOrIxp.length === 1 ? 'is' : 'are'} declared with sets of prefixes only or as an intermediary in the object, which does not make ${c.onlyAspaIsPeerOrIxp.length === 1 ? 'it' : 'them'} a peer for sure: it can be a private link or a service.`, c.onlyAspaIsCustomer.length && `${c.onlyAspaIsCustomer.map((x) => 'AS' + x).join(', ')} ${c.onlyAspaIsCustomer.length === 1 ? 'is' : 'are'} customers in the object.`, 'Either the object is not up to date or the ASPA lists more than it should.'].filter(Boolean).join(' ')));
+        if (c.onlyAspa.length) kids.push(line('In the ASPA, not said to be transit in the IRR', c.onlyAspa, [c.onlyAspaIsPeer.length && `${c.onlyAspaIsPeer.map((x) => 'AS' + x).join(', ')} ${c.onlyAspaIsPeer.length === 1 ? 'is' : 'are'} declared with sets of prefixes only in the object, which does not make ${c.onlyAspaIsPeer.length === 1 ? 'it' : 'them'} a peer for sure: it can be a private link or a service.`, c.onlyAspaIsIntermediary.length && `${c.onlyAspaIsIntermediary.map((x) => 'AS' + x).join(', ')} ${c.onlyAspaIsIntermediary.length === 1 ? 'is an intermediary' : 'are intermediaries'} (import-via) in the object, in practice ${c.onlyAspaIsIntermediary.length === 1 ? 'a route server' : 'route servers'}: ${c.onlyAspaIsIntermediary.length === 1 ? 'one' : 'such a route server'} belongs in the ASPA if it puts its own AS in the paths, and not if it is transparent (see the examples page).`, c.onlyAspaIsCustomer.length && `${c.onlyAspaIsCustomer.map((x) => 'AS' + x).join(', ')} ${c.onlyAspaIsCustomer.length === 1 ? 'is' : 'are'} customers in the object.`, (c.onlyAspa.length > c.onlyAspaIsIntermediary.length) && 'Either the object is not up to date or the ASPA lists more than it should.'].filter(Boolean).join(' ')));
         if (c.both.length) kids.push(line('In both', c.both));
         if (!c.onlyIrr.length && !c.onlyAspa.length) kids.push(el('p', { class: 'verdict v-valid' }, el('strong', { text: 'Consistent' }), ' The transit providers of the IRR object and the providers of the ASPA are the same.'));
       }

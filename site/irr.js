@@ -93,7 +93,9 @@
       onlyIrr: [...irr].filter((n) => !aspa.has(n)).sort((a, b) => a - b),
       onlyIrrProbable: [...irr].filter((n) => !aspa.has(n) && (r.probable || []).includes(n)).sort((a, b) => a - b),
       onlyAspa: [...aspa].filter((n) => !irr.has(n)).sort((a, b) => a - b),
-      onlyAspaIsPeerOrIxp: [...aspa].filter((n) => !irr.has(n) && (r.peer.includes(n) || r.ixp.includes(n))).sort((a, b) => a - b),
+      onlyAspaIsPeer: [...aspa].filter((n) => !irr.has(n) && r.peer.includes(n)).sort((a, b) => a - b),
+      // an intermediary (import-via), in practice a route server: it belongs in the ASPA if it puts its own AS in the paths
+      onlyAspaIsIntermediary: [...aspa].filter((n) => !irr.has(n) && r.ixp.includes(n)).sort((a, b) => a - b),
       onlyAspaIsVia: [...aspa].filter((n) => !irr.has(n) && r.via.includes(n)).sort((a, b) => a - b),
       onlyAspaIsCustomer: [...aspa].filter((n) => !irr.has(n) && r.customer.includes(n)).sort((a, b) => a - b),
       candidatesNotInAspa: [...cand].filter((n) => !aspa.has(n) && !(r.probable || []).includes(n)).sort((a, b) => a - b),

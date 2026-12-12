@@ -15,7 +15,11 @@
 //   ASPA_DATA        URL or file of Routinator's jsonext     http://127.0.0.1:8080/data/aspas.json
 //   LEAKS_COLLECTORS comma separated collectors              twenty-one of RIPE RIS and twenty-nine of RouteViews (COLLECTORS below)
 //   ASPA_TIMELINE    file of the timeline of the ASPAs       timeline.json next to OUT_FILE (only with --day: scripts/build-timeline.mjs)
-//   LEAKS_ADOPTION   file with the Tier-1 clique and the IXP ASes (adoption.json), next to OUT_FILE
+//
+// The paths are judged as they are, as a router judges them: the AS of an exchange point stays in a path. A route server that
+// does not put its own AS in the paths (RFC 7947) is never in them, so it plays no part; one that does is in them, and the
+// ASPA verification treats it as a provider of its members, which have to list it. The documents say so with `"ixp": "kept"`
+// (before 1.120.0 the AS numbers of the list of exchange points of CAIDA were left out of the paths, and the field is not there).
 //
 // Next to OUT_FILE it also writes leaks-by-as.json (the places of valley that involve each AS, for the page of an AS
 // and for the notifier), leaks-history.json (one line of totals a day, for the chart) and leaks-days/YYYYMMDD.json
@@ -170,8 +174,8 @@ export class Leaks {
   // open: for a dump of the past, the other states that the ASPAs may have had at the time of the dump ({states: [Map], delta:
   // the customers they change}, from the timeline: scripts/aspa-timeline.mjs). A route whose verdict is not the same with all of
   // them is counted in `soft` under its verdict, and in `could` under the others; a place has `soft`, its routes that are so.
-  constructor(aspas, ixp = new Set(), relOf = () => 'unknown', open = null) {
-    this.aspas = aspas; this.ixp = ixp; this.relOf = relOf;
+  constructor(aspas, relOf = () => 'unknown', open = null) {
+    this.aspas = aspas; this.relOf = relOf;
     this.open = open;                                                 // with no state in it too: a day of the past where no change was open
     this.total = { routes: 0, valid: 0, unknown: 0, invalid: 0 };
     this.soft = { valid: 0, unknown: 0, invalid: 0 }; this.could = { valid: 0, unknown: 0, invalid: 0 };
@@ -191,9 +195,8 @@ export class Leaks {
   // prefix as text (readRib), asked only for an invalid route of a place that has fewer than PLACE_PREFIXES of them
   add(feeder, collector, rawPath, plen, v6, prefixOf) {
     const p = [];
-    for (let i = rawPath.length - 1; i >= 0; i--) {                 // origin first, prepending and IXP ASes dropped
+    for (let i = rawPath.length - 1; i >= 0; i--) {                 // origin first, prepending dropped; every AS stays, as in a router
       const a = rawPath[i];
-      if (this.ixp.has(a)) continue;
       if (p[p.length - 1] !== a) p.push(a);
     }
     this.total.routes++;
@@ -302,6 +305,8 @@ export class Leaks {
   }
 }
 
+// how the paths are read, in every document written: the ASes of the exchange points stay in them (see the top of the file)
+export const IXP_KEPT = 'kept';
 export const MIN_FEEDERS = 3;     // places seen by fewer feeders are left out of the by-AS file: a feeder can leak by itself
 const PER_AS = 10;
 const KEEP_DAYS = 60;
@@ -329,6 +334,7 @@ export function addHistory(rows, date, doc) {
   const t = doc.total;
   const row = { date, routes: t.routes, invalid: t.invalid, unknown: t.unknown, feeders: t.feeders, places: doc.places, leak: doc.kinds.leak, gap: doc.kinds.gap, unclear: doc.kinds.unclear };
   if (Array.isArray(doc.collectors)) row.collectors = doc.collectors.length;       // the collectors that were read: not the same number every day
+  if (doc.ixp) row.ixp = doc.ixp;                      // the ASes of the exchange points kept in the paths (from 1.120.0; the page says from which day)
   // a day of the past, judged with the timeline: `rule` 2, and how much of it depends on the state the ASPAs had at the time of
   // the dumps (invalid_soft: Invalid routes that are not so with another state; invalid_could: the ones that would be; *_soft:
   // places with no firm route)
@@ -432,11 +438,9 @@ async function main() {
     state = aspaMap(aspas); count = aspas.length;
   }
   if (!state.size) throw new Error('the ASPA data is empty: not publishing');
-  let ixp = new Set();
-  try { ixp = new Set(JSON.parse(await readFile(process.env.LEAKS_ADOPTION || join(outFile, '..', 'adoption.json'), 'utf8')).ixp || []); } catch { /* no list */ }
   const collectors = (process.env.LEAKS_COLLECTORS || COLLECTORS).split(',').map((s) => s.trim()).filter(Boolean);
   const rel = await caidaRelations(cache);
-  const leaks = new Leaks(state, ixp, rel.relOf, open);
+  const leaks = new Leaks(state, rel.relOf, open);
   const used = [], stale = [];
   const leftOut = (c, taken) => {                                  // taken null: no table dump at all in this month and the last
     stale.push({ collector: c, dump: taken === null ? null : isoOf(taken) });
@@ -476,11 +480,12 @@ async function main() {
   const res = leaks.result();
   for (const u of used) Object.assign(u, res.per_collector[u.collector]);
   delete res.per_collector;
-  const doc = { generated, aspas: count, collectors: used, ...(stale.length ? { stale } : {}), relationships: rel.source, ...res };
+  const doc = { generated, ixp: IXP_KEPT, aspas: count, collectors: used, ...(stale.length ? { stale } : {}), relationships: rel.source, ...res };
   const write = async (file, value) => { const tmp = `${file}.tmp`; await writeFile(tmp, JSON.stringify(value) + '\n'); await rename(tmp, file); };
   const dir = join(outFile, '..'), day = generated.slice(0, 10);
   // the collectors that were read are named: a place that is there because a collector was added is not a new place (the notifier)
-  const perAs = { generated, min_feeders: MIN_FEEDERS, collectors: used.map((u) => u.collector), as: byAs(leaks.list) };
+  // and the way the paths are read (`ixp`): a place that is there because the exchange points are no longer left out is not new either
+  const perAs = { generated, ixp: IXP_KEPT, min_feeders: MIN_FEEDERS, collectors: used.map((u) => u.collector), as: byAs(leaks.list) };
   if (!dayIso) {
     await write(outFile, doc);
     await write(join(dir, 'leaks-by-as.json'), perAs);

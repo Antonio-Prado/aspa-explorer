@@ -340,6 +340,15 @@ await test('places of valley: a baseline first, then only the new ones, only for
   assert.equal(seenFor(saved, null), r.seen);                                // the file does not say: as before
   assert.equal(seenFor({ generated: 'g', seen: r.seen }, k1), null);         // the first build that names them, after ones that did not
   assert.equal(newPlaces(doc2, ['AS2', 'AS3'], seenFor(saved, k2)).events.length, 0);
+  // the first build that keeps the ASes of the exchange points in the paths (1.120.0): a baseline, so nobody is told of places
+  // that only the new way of reading brings; a file without the field keeps the key of before, so the notifier can go first
+  assert.equal(collectorsKey({ collectors: ['rrc01', 'rrc00'], ixp: 'kept' }), 'rrc00,rrc01;ixp=kept');
+  assert.equal(collectorsKey({ collectors: ['rrc01', 'rrc00'] }), k1);
+  const kept = collectorsKey({ collectors: ['rrc00', 'rrc01'], ixp: 'kept' });
+  assert.equal(seenFor(saved, kept), null);
+  const doc3 = { AS2: [place('AS1', ['AS2', 'AS6695'])], AS3: [place('AS1', ['AS3'])] };
+  assert.equal(newPlaces(doc3, ['AS2', 'AS3'], seenFor(saved, kept)).events.length, 0);
+  assert.equal(seenFor({ generated: 'h', collectors: kept, seen: r.seen }, kept), r.seen);   // and from the next build on, as always
 });
 
 await test('places of valley: the descriptions say leak or gap in plain words', () => {

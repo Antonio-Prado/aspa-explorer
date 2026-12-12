@@ -229,9 +229,9 @@ async function pollLeaks() {
   const saved = store.getState('leaks') || { generated: null, seen: {} };
   if (saved.generated === doc.generated) return at;
   const subs = store.allActive().filter((s) => s.leaks);
-  // a build made with other collectors than the one before: what it shows is taken as known, nothing is announced
+  // a build made with other collectors than the one before, or that reads the paths in another way: what it shows is taken as known, nothing is announced
   const key = collectorsKey(doc), seen = seenFor(saved, key);
-  if (seen === null && saved.generated) log('the collectors of the valleys are not the ones of the build before: the places of now are taken as known');
+  if (seen === null && saved.generated) log('the collectors of the valleys, or the way they read the paths, are not those of the build before: the places of now are taken as known');
   const out = newPlaces(doc.as, subs.map((s) => s.asn), seen);
   if (out.events.length) log(`${out.events.length} new place(s) of valley for the subscriptions`);
   store.transaction(() => {

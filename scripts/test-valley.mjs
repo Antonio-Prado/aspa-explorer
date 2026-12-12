@@ -72,6 +72,42 @@ test('NetIX: an exchange-point AS in the valley and nothing else that explains i
   assert.equal(r.kind, 'ixp');
   assert.deepEqual(r.ixps, ['AS57463']);
   assert.match(words(r).body, /RFC 7947/);
+  // if AS57463 is the route server of an exchange where both ASes next to it are clients, each has to list it: who to ask, and what it
+  // would clear (here either listing clears the path)
+  assert.deepEqual(r.members.map((m) => [m.as, m.rs]), [['AS41327', 'AS57463'], ['AS40994', 'AS57463']]);
+  assert.match(words(r).body, /where AS41327 and AS40994 are clients, each has to list AS57463 in its ASPA/);
+  assert.deepEqual(words(r).ask.map((x) => [x.as, x.add]), [['AS41327', 'AS57463'], ['AS40994', 'AS57463']]);
+});
+
+test('an exchange-point AS in the valley: only the clients whose listing would clear the path are named', () => {
+  // AS10 lists AS20, AS20 and AS30 list AS99 only, AS600 is in the list: AS20 or AS30 listing AS600 would each clear the path
+  const a = aspas({ AS10: ['AS20'], AS20: ['AS99'], AS30: ['AS99'] });
+  const { r } = run('50 30 600 20 10', a, ctxOf([], {}), new Set([600]));
+  assert.equal(r.kind, 'ixp');
+  assert.deepEqual(r.members.map((m) => m.as), ['AS20', 'AS30']);
+  // a client without an ASPA is not the cause, and is not named: with AS30 out of the ASPAs only AS20 is left
+  const b = aspas({ AS10: ['AS20'], AS20: ['AS99'], AS40: ['AS99'] });
+  const two = run('50 40 30 600 20 10', b, ctxOf([], {}), new Set([600])).r;
+  assert.equal(two.members.every((m) => m.as !== 'AS30'), true);
+  // when no listing clears the path, no client is named and the reading stays neutral
+  const c = aspas({ AS10: ['AS20'], AS20: ['AS99'], AS30: ['AS99'], AS50: ['AS99'], AS60: ['AS99'] });
+  const none = run('70 60 50 30 600 20 10', c, ctxOf([], {}), new Set([600])).r;       // the valley goes on above AS30: AS600, AS30, AS50
+  assert.equal(none.kind, 'ixp');
+  assert.equal(none.members.length, 0);
+  assert.doesNotMatch(words(none).body, /has to list/);
+  assert.deepEqual(words(none).ask, []);
+});
+
+test('a route server right above the origin: the routes and an import-via in the IRR object agree that it belongs in the ASPA', () => {
+  const ft = roles(attrs('remarks: IXP', 'import-via: AS57463 from AS-ANY accept ANY'));
+  const out = neighbourReading(false, 57463, ft, null, 'route server');
+  assert.equal(out.kind, 'probably-missing');
+  assert.deepEqual(out.against, []);
+  assert.match(out.sources.join('; '), /intermediary/);
+  assert.equal(neighbourReading(true, 57463, ft, null, 'route server').kind, 'agrees');   // listed, as the examples ask
+  assert.equal(neighbourReading(true, 57463, ft, null, null).kind, 'aspa-only');          // without the routes, as before
+  // without an import-via for it in the object, the list alone is only a lead: maybe missing
+  assert.equal(neighbourReading(false, 57463, null, null, 'route server').kind, 'maybe-missing');
 });
 
 test('Hopus: CAIDA says provider, the IRR object calls it an intermediary: possibly, with the objection said', () => {

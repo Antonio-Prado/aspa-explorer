@@ -78,11 +78,11 @@ async function main() {
         inc(ravenAll, c, p);
         if (j === n - 1) inc(ravenOrigin, c, p);
       }
-      // this site: the neighbour of the origin, on the path without prepending and exchange points
+      // this site: the neighbour of the origin, on the path without prepending (from 1.120.0 the exchange-point ASes stay, as in a router)
       const origin = path[n - 1];
       if (!declared.has(origin)) return;
       cleaned.length = 0;
-      for (let i = 0; i < n; i++) { const a = path[i]; if (ixp.has(a)) continue; if (cleaned[cleaned.length - 1] !== a) cleaned.push(a); }
+      for (let i = 0; i < n; i++) { const a = path[i]; if (cleaned[cleaned.length - 1] !== a) cleaned.push(a); }
       const L = cleaned.length;
       if (L < 2 || cleaned[L - 1] !== origin) return;
       const nb = cleaned[L - 2];
@@ -123,9 +123,12 @@ async function main() {
   for (const min of MIN_OBS) results.push(judge(`RAVEN, every pair, at least ${min} observation${min === 1 ? '' : 's'}`, fromCounts(ravenAll, min)));
   for (const min of MIN_OBS) results.push(judge(`RAVEN, the neighbour of the origin only, at least ${min} observation${min === 1 ? '' : 's'}`, fromCounts(ravenOrigin, min)));
   const label = (e) => (e.informative < MIN_PATHS ? 'few' : e.feeders.size >= STRONG_FEEDERS && e.viaT1 / e.informative >= STRONG_SHARE ? 'provider' : e.viaT1 > 0 ? 'weak' : 'none');
-  const oursBy = (want) => (c) => { const m = ours.get(c); const s = new Set(); if (m) for (const [p, e] of m) if (want.includes(label(e))) s.add(p); return s; };
-  results.push(judge('this site, strong evidence', oursBy(['provider'])));
-  results.push(judge('this site, strong or weak evidence', oursBy(['provider', 'weak'])));
+  // as site/evidence.js: an exchange-point AS right above the origin that is not a provider of the ordinary kind is a route server that puts
+  // its own AS in the paths, proposed with the strong evidence
+  const labelOf = (p, e) => { const l = label(e); return ixp.has(p) && l !== 'provider' ? 'route server' : l; };
+  const oursBy = (want) => (c) => { const m = ours.get(c); const s = new Set(); if (m) for (const [p, e] of m) if (want.includes(labelOf(p, e))) s.add(p); return s; };
+  results.push(judge('this site, strong evidence and route servers', oursBy(['provider', 'route server'])));
+  results.push(judge('this site, strong or weak evidence and route servers', oursBy(['provider', 'weak', 'route server'])));
   results.push(judge('this site, every neighbour of the origin seen', (c) => new Set((ours.get(c) || new Map()).keys())));
 
   const doc = {

@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "ASPA Explorer API",
-    "version": "1.119.7",
+    "version": "1.120.0",
     "description": "ASPA objects validated by Routinator at rpki.ping6.it, their history and quality, for any AS. Open data, read-only, no key. Best effort, with no guarantee of any kind: the data can be late, incomplete or wrong, and whoever uses it is expected to check it on their own.",
     "contact": {
       "email": "antonio.prado@dei.unipd.it"
@@ -556,6 +556,13 @@
                       "type": "string",
                       "format": "date-time"
                     },
+                    "ixp": {
+                      "type": "string",
+                      "enum": [
+                        "kept"
+                      ],
+                      "description": "from 1.120.0 always `kept`: the paths are judged as a router judges them, with every AS in them, so the AS of a route server that puts its own AS number in the paths is in them (the ASPA verification treats such a route server as a provider of its members). Not there in a document built before, which left the ASes of the list of exchange points of CAIDA out of the paths."
+                    },
                     "aspas": {
                       "type": "integer",
                       "description": "ASPAs used"
@@ -844,6 +851,13 @@
                       "collectors": {
                         "type": "integer",
                         "description": "collectors read that day"
+                      },
+                      "ixp": {
+                        "type": "string",
+                        "enum": [
+                          "kept"
+                        ],
+                        "description": "the ASes of the exchange points stayed in the paths that day (from 1.120.0); not there for a day built before, which left the ASes of the list of exchange points of CAIDA out"
                       }
                     },
                     "additionalProperties": true
@@ -862,7 +876,7 @@
       "get": {
         "operationId": "getLeaksByAsJson",
         "summary": "The places of valley that involve each AS",
-        "description": "Places seen by at least min_feeders feeders, by AS, for the page of an AS and for the notifier. `collectors` names the collectors that were read (a place can be new only because a collector was added: the notifier takes a new baseline when they change).",
+        "description": "Places seen by at least min_feeders feeders, by AS, for the page of an AS and for the notifier. `collectors` names the collectors that were read (a place can be new only because a collector was added: the notifier takes a new baseline when they change, or when `ixp` does).",
         "responses": {
           "200": {
             "description": "The file",
@@ -874,6 +888,13 @@
                     "generated": {
                       "type": "string",
                       "format": "date-time"
+                    },
+                    "ixp": {
+                      "type": "string",
+                      "enum": [
+                        "kept"
+                      ],
+                      "description": "from 1.120.0 always `kept`: the paths are judged as a router judges them, with every AS in them, so the AS of a route server that puts its own AS number in the paths is in them (the ASPA verification treats such a route server as a provider of its members). Not there in a document built before, which left the ASes of the list of exchange points of CAIDA out of the paths. The notifier takes a new baseline when it changes, as when the collectors change."
                     },
                     "min_feeders": {
                       "type": "integer"
@@ -1625,6 +1646,18 @@
                     "to": {
                       "type": "string",
                       "format": "date-time"
+                    },
+                    "ixp": {
+                      "type": "string",
+                      "enum": [
+                        "kept"
+                      ],
+                      "description": "from 1.120.0 always `kept`: every AS stays in the paths of the announcements, a route server that puts its own AS number in them too"
+                    },
+                    "ixp_kept_from": {
+                      "type": "string",
+                      "format": "date-time",
+                      "description": "while hours read before 1.120.0 (which left the ASes of the list of exchange points of CAIDA out of the paths) are in the report: the moment from which the paths keep them"
                     },
                     "profile": {
                       "type": "object",

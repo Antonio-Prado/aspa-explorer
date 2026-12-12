@@ -119,7 +119,28 @@
     let kind = found.reduce((k, b) => (RANK[b.kind] > RANK[k] ? b.kind : k), 'none');
     if (kind === 'none' && ixps.length) kind = 'ixp';
     else if (kind === 'none' && !answered && !ctx.caida) kind = 'nodata';
-    return { kind, breakers: found, ixps, between };
+    // for an exchange-point AS in the valley, its clients if it is a route server that puts its own AS in the paths: both ASes next to
+    // it list it as a provider, the one that sent it the route and the one that received it. Only the ones whose ASPA, with it added,
+    // clears the path are named (one of them, or the two together; an AS without an ASPA is not the cause): members, with clears, what
+    // the path would then be
+    const members = kind === 'ixp' ? ixps.flatMap((rs) => clientsOf(aspas, v, rs)) : [];
+    return { kind, breakers: found, ixps, members, between };
+  }
+
+  // The clients of an exchange-point AS of the valley that would clear the path by listing it: [{as, rs, clears}], or [] when no such
+  // listing clears it. aspas: Map customer -> Set of providers ('AS…').
+  function clientsOf(aspas, v, rs) {
+    const i = v.path.indexOf(rs);
+    const side = [v.path[i - 1], v.path[i + 1]].filter((a) => a && a !== rs && aspas.has(a));
+    const run = (who) => {
+      const m = new Map([...aspas].map(([k, x]) => [k, new Set(x)]));
+      for (const a of who) m.get(a).add(rs);
+      return verifyLib.verify(m, v.path, 'down').result;
+    };
+    const one = side.map((a) => ({ as: a, rs, clears: run([a]) })).filter((x) => x.clears !== 'Invalid');
+    if (one.length) return one;
+    if (side.length === 2) { const both = run(side); if (both !== 'Invalid') return side.map((a) => ({ as: a, rs, clears: both, together: true })); }
+    return [];
   }
 
   // The words for the page: {lead, body, ask}. `ask` lists who could clear it: [{as, add}].
@@ -133,7 +154,23 @@
       return { lead, body, ask };
     }
     if (r.kind === 'ixp') {
-      return { lead: 'An exchange-point AS is in the valley.', body: `${r.ixps.join(', ')} ${r.ixps.length === 1 ? 'is' : 'are'} in the list of exchange-point ASes. A route server can keep its own AS in the path (RFC 7947 only says SHOULD NOT prepend it), and the same AS number can also belong to a network that sells transit: the ASPAs cannot tell which. Nothing else read here explains the valley.`, ask };
+      const ms = r.members || [];
+      // each client that clears the path alone, or the two that clear it only together
+      const pairs = ms.filter((m) => m.together), single = ms.filter((m) => !m.together);
+      const client = [
+        ...[...new Set(single.map((m) => m.rs))].map((rs) => {
+          const l = single.filter((m) => m.rs === rs);
+          if (l.length === 1) return `if ${rs} is the route server of an exchange where ${l[0].as} is a client, ${l[0].as} has to list ${rs} in its ASPA, and the valley is a gap in that ASPA, not a leak (with ${rs} listed by ${l[0].as} this path would be ${l[0].clears})`;
+          const then = l[0].clears === l[1].clears ? `listed by either, this path would be ${l[0].clears}` : `listed by ${l[0].as} this path would be ${l[0].clears}, by ${l[1].as} ${l[1].clears}`;
+          return `if ${rs} is the route server of an exchange where ${l[0].as} and ${l[1].as} are clients, each has to list ${rs} in its ASPA, and the valley is a gap in those ASPAs, not a leak (${then})`;
+        }),
+        ...[...new Set(pairs.map((m) => m.rs))].map((rs) => { const l = pairs.filter((m) => m.rs === rs); return `if ${rs} is the route server of an exchange where ${l[0].as} and ${l[1].as} are clients, both have to list ${rs} in their ASPAs, and the valley is a gap in them, not a leak (with ${rs} listed by both this path would be ${l[0].clears})`; }),
+      ].join('; ');
+      return {
+        lead: 'An exchange-point AS is in the valley.',
+        body: `${r.ixps.join(', ')} ${r.ixps.length === 1 ? 'is' : 'are'} in the list of exchange-point ASes. A route server that puts its own AS in the paths (RFC 7947 says it SHOULD NOT, but allows it for old clients) is a provider of its members for the ASPA verification${client ? `: ${client}` : ''}. The same AS number can also belong to a network that peers and sells transit (NetIX is both): then the valley may be real. Nothing else read here explains it.`,
+        ask: ms.map((m) => ({ as: m.as, add: m.rs, clears: m.clears })),
+      };
     }
     if (r.kind === 'nodata') {
       return { lead: 'Not enough data.', body: 'The registries did not answer, or hold no policy, for the ASes at the ends of the valley, and CAIDA is not available: there is nothing to read.', ask };
@@ -165,17 +202,23 @@
 
   // What the registry and CAIDA add to a neighbour of the origin in the routes. `listed`: the ASPA of the origin lists it; `r`: the roles of the IRR object
   // of the origin (null when the registry holds no policy for it, undefined when it was not read); `caida`: the providers that CAIDA gives to the origin, or null;
-  // `evidence`: the label of the evidence of the routes ('provider', 'weak', ...). Returns {kind, label, sources, against}.
+  // `evidence`: the label of the evidence of the routes ('provider', 'weak', ..., or 'route server' for an exchange-point AS right above the origin
+  // in the paths, which the ASPA verification treats as a provider). Returns {kind, label, sources, against}.
   function neighbourReading(listed, n, r, caida, evidence) {
     const N = Number(n), sources = [], against = [];
     let score = 0;
     if (r) {
       if (r.transit.includes(N)) { score += 3; sources.push('a transit provider in its IRR object'); }
       else if (r.candidate.includes(N)) { score += 1; sources.push('accepted from ANY in its IRR object'); }
-      else { const s = irrLib.say(r, N); if (s) against.push(`its IRR object: ${s}`); }
+      // an intermediary (import-via) is what a route server looks like in the object: with the route server in the paths, it agrees
+      else { const s = irrLib.say(r, N); if (s) (evidence === 'route server' && (r.ixp.includes(N) || (r.via || []).includes(N)) ? sources : against).push(`its IRR object: ${s}`); }
     }
     if (caida && caida.includes(N)) { score += 1; sources.push('a provider for CAIDA'); }
     if (evidence === 'provider') { score += 1; sources.push('the routes reach a Tier-1 through it'); }
+    // an exchange-point AS right above the origin in the paths: a route server that puts its AS in them if the origin is its client, which
+    // an import-via in the object of the origin says; without it, the list cannot tell a route server from a network that peers
+    const via = Boolean(r && (r.ixp.includes(N) || (r.via || []).includes(N)));
+    if (evidence === 'route server') { score += via ? 3 : 1; sources.push('an exchange-point AS right above it in the paths: a provider for ASPA if it is a route server of which it is a client'); }
     const asked = r !== undefined || Boolean(caida);
     let kind;
     if (listed) kind = score > 0 ? 'agrees' : (asked ? 'aspa-only' : 'none');

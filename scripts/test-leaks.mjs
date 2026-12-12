@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { Readable } from 'node:stream';
 import { readRib, readAsPath, dumpTime, prefixText, v6Text } from './mrt.mjs';
 import { createRequire as cr } from 'node:module';
-import { PLACE_PREFIXES, Leaks, classify, spanOf, aspaMap, relations, byAs, addHistory, withRetry, intact, dumpUrl, dayDumpUrls, previousDay, pickLatestRib, rvListing, isRis, COLLECTORS, MAX_PLACES, MAX_DUMP_AGE, tooOld, ribTime, latestDumpUrl } from './build-leaks.mjs';
+import { PLACE_PREFIXES, Leaks, classify, spanOf, aspaMap, relations, byAs, addHistory, withRetry, intact, dumpUrl, dayDumpUrls, previousDay, pickLatestRib, rvListing, isRis, COLLECTORS, MAX_PLACES, MAX_DUMP_AGE, tooOld, ribTime, latestDumpUrl, IXP_KEPT } from './build-leaks.mjs';
 
 let passed = 0;
 const test = async (name, fn) => { await fn(); passed++; console.log('ok  ', name); };
@@ -102,12 +102,15 @@ await test('a place keeps the first prefixes that RIS saw with it, no more than 
   assert.deepEqual(none.result().groups[0].prefixes, []);
 });
 
-await test('prepending, exchange points and a path of one AS are handled', () => {
-  const l = new Leaks(aspas, new Set([30]));
-  l.add(1, 'rrc00', [50, 40, 30, 20, 20, 10]);              // AS30 is an exchange point: left out, the path is 10 20 40 50
+await test('prepending, a route server and a path of one AS are handled', () => {
+  const l = new Leaks(aspas);
+  l.add(1, 'rrc00', [50, 40, 30, 20, 20, 10]);              // AS30, a route server that puts its AS in the paths, stays, as in a router
   l.add(2, 'rrc00', [10]);
   assert.equal(l.total.routes, 2);
   assert.equal(l.total.valid, 1);
+  assert.equal(l.total.invalid, 1);
+  assert.deepEqual(l.result().groups[0].between, ['AS30']);                  // the valley is at the route server itself
+  assert.deepEqual(l.result().groups[0].example, ['AS50', 'AS40', 'AS30', 'AS20', 'AS10']);
 });
 
 await test('CAIDA relations: provider, customer, peer or unknown', () => {
@@ -122,7 +125,7 @@ await test('CAIDA relations: provider, customer, peer or unknown', () => {
 await test('the kind of a place: a gap in an ASPA, a leak, or unclear, by what CAIDA says of the first AS after the ramp', () => {
   const rels = { 20: 'provider', 21: 'peer', 22: 'customer' };
   const asp = aspaMap([{ customer: 'AS10', providers: ['AS99'] }, { customer: 'AS40', providers: ['AS99'] }]);
-  const l = new Leaks(asp, new Set(), (c, n) => rels[n] || 'unknown');
+  const l = new Leaks(asp, (c, n) => rels[n] || 'unknown');
   l.add(1, 'rrc00', [50, 40, 30, 20, 10]);        // valley after AS10, first AS after the ramp is AS20: a provider of AS10 per CAIDA
   l.add(2, 'rrc00', [50, 40, 30, 21, 10]);        // AS21 is a peer: a leak by AS21
   l.add(3, 'rrc00', [50, 40, 30, 22, 10]);        // AS22 is a customer: a leak by AS22
@@ -194,7 +197,7 @@ await test('the networks that feed the collectors are counted once, whichever co
 await test('each collector, and the same places seen by RIS, by RouteViews or by both', () => {
   const asp = aspaMap([{ customer: 'AS10', providers: ['AS99'] }, { customer: 'AS40', providers: ['AS99'] }]);
   const rel = (c, n) => (n === 21 ? 'peer' : 'unknown');
-  const l = new Leaks(asp, new Set(), rel);
+  const l = new Leaks(asp, rel);
   const leak = (peer, collector, mid) => l.add(peer, collector, [50, 40, 30, mid, 10]);   // 10 -> mid -> 30 -> 40 -> 50: a valley
   leak(1, 'rrc00', 21); leak(2, 'rrc01', 21); leak(3, 'rrc00', 21);                       // the place of AS21: RIS
   leak(1, 'route-views2', 21); leak(4, 'route-views2', 21);                               // the same place: RouteViews too
@@ -352,6 +355,12 @@ await test('the row of a day says how many collectors were read', () => {
   const doc = { total: { routes: 100, invalid: 7, unknown: 40 }, places: 5, kinds: { leak: 2, gap: 3, unclear: 0 }, collectors: [{ collector: 'rrc00' }, { collector: 'rrc01' }] };
   assert.equal(addHistory([], '2026-11-26', doc)[0].collectors, 2);
   assert.equal('collectors' in addHistory([], '2026-11-26', { ...doc, collectors: undefined })[0], false);
+});
+
+await test('the row of a day says that the ASes of the exchange points stayed in the paths (from 1.120.0)', () => {
+  const doc = { total: { routes: 100, invalid: 7, unknown: 40 }, places: 5, kinds: { leak: 2, gap: 3, unclear: 0 } };
+  assert.equal(addHistory([], '2026-12-13', { ...doc, ixp: IXP_KEPT })[0].ixp, 'kept');
+  assert.equal('ixp' in addHistory([], '2026-12-12', doc)[0], false);           // a day built before: the field is not there
 });
 
 console.log(`${passed} tests passed`);

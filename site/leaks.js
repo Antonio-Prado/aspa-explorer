@@ -214,7 +214,7 @@
     if (!rows.length) return;
     $('leaks-history-note').textContent = rows.length < 2
       ? 'One point a day: the history starts on ' + dateLabel(rows[0].date) + ' and grows every day.'
-      : `Places of valley, one point a day, ${fmt.format(rows.length)} days from ${dateLabel(rows[0].date)}. The places that CAIDA cannot classify (unclear) are not drawn. A change can come from the routes, from the ASPAs published that day or from the relationships dataset: when the one of a new month comes in, fewer places are unclear and the lines can step.${collectorsNote(rows)}${softNote(rows)} Move the pointer over the chart for the numbers of a day; a drag from one day to another shows only those days, and so do the buttons and the two dates (two clicks: all of them again).`;
+      : `Places of valley, one point a day, ${fmt.format(rows.length)} days from ${dateLabel(rows[0].date)}. The places that CAIDA cannot classify (unclear) are not drawn. A change can come from the routes, from the ASPAs published that day or from the relationships dataset: when the one of a new month comes in, fewer places are unclear and the lines can step.${collectorsNote(rows)}${ixpNote(rows)}${softNote(rows)} Move the pointer over the chart for the numbers of a day; a drag from one day to another shows only those days, and so do the buttons and the two dates (two clicks: all of them again).`;
     const legend = $('leaks-history-legend');
     legend.replaceChildren(...SERIES.map((s) => el('li', {}, el('span', { class: `sw ${s.cls}`, 'aria-hidden': 'true' }), el('span', { class: 'lg', text: s.label }), ' ', el('span', { class: 'lv', text: fmt.format(rows[rows.length - 1][s.key]) }))));
     const range = $('leaks-history-range');
@@ -240,6 +240,18 @@
     }
     const n = known.map((r) => r.collectors), first = known[0], last = known[known.length - 1];
     return ` The days are read from the collectors that have a table dump of 00:00 UTC that day, so their number changes: ${first.collectors} on ${dateLabel(first.date)}, ${last.collectors} on ${dateLabel(last.date)}, between ${Math.min(...n)} and ${Math.max(...n)} in all.`;
+  }
+
+  // From 1.120.0 the paths keep the ASes of the exchange points, as a router sees them (the rows say "ixp": "kept"); the days built
+  // before left out the ones of the list of CAIDA. The note says from which day, while both kinds of day are in the history.
+  function ixpNote(rows) {
+    const kept = rows.filter((r) => r.ixp === 'kept');
+    if (!kept.length || kept.length === rows.length) return '';
+    const first = rows.indexOf(kept[0]);
+    if (rows.slice(first).every((r) => r.ixp === 'kept')) {
+      return ` From ${dateLabel(kept[0].date)} the paths are read as a router reads them, with the AS of an exchange point in them when its route server puts it there; before that day the ASes of the exchange points were left out.`;
+    }
+    return ` ${fmt.format(kept.length)} of the days are read with the ASes of the exchange points in the paths, as a router reads them; the others leave them out.`;
   }
 
   // The days rebuilt from the dumps of 00:00 UTC say how many of their places depend on the state the ASPAs had at that time
@@ -367,9 +379,12 @@
     $('cmp-note').textContent = `Of the places seen by at least ${d.min_feeders || 3} feeders, ${pct1(s.both, st)} are seen by both projects. ${f ? `RIS has ${fmt.format(f.ris)} feeder networks, RouteViews ${fmt.format(f.rv)}, and ${fmt.format(f.both)} feed both.` : ''} A place that only one project sees is not wrong: it can come from a peer that the other has not, or from a leak that lasts a few hours, since the tables are taken at different times.`;
   }
 
-  // The exchange-point ASes, left out of the paths as the daily build leaves them out: asked once, when a place is checked again.
+  // The paths are judged as they are, the ASes of the exchange points in them, as the daily build does from 1.120.0 (its documents say
+  // "ixp": "kept"). A document built before left them out: for one of those, the same ASes are left out when a place is checked again,
+  // so that the place is the one it found. Asked once.
   let ixpAsked = null;
   const ixpOnce = () => (ixpAsked ||= getJson('/api/v1/adoption.json').then((a) => new Set((a && a.ixp) || [])));
+  let kept = true;
 
   // One place of valley through a peer or a customer. "check again" (site/live.js) asks the looking glass of RIPE RIS for the
   // prefixes that the daily build kept for the place (`prefixes`, only routes of RIS); a place that only RouteViews saw has none,
@@ -392,7 +407,7 @@
       if (!fresh) { fresh = el('tr', { class: 'detailrow' }, el('td', { colspan: '7' }, body)); row.after(fresh); again.setAttribute('aria-expanded', 'true'); }
       again.disabled = true;
       // the daily build keeps at most eight prefixes for a place (PLACE_PREFIXES): a full list may not be all of them
-      try { await AspaLive.recheckInto(body, { from: g.from, to: g.to, first: g.between[0] }, g.prefixes, { ixp: await ixpOnce(), open: g.prefixes.length >= 8 }); } finally { again.disabled = false; }
+      try { await AspaLive.recheckInto(body, { from: g.from, to: g.to, first: g.between[0] }, g.prefixes, { ixp: kept ? new Set() : await ixpOnce(), open: g.prefixes.length >= 8 }); } finally { again.disabled = false; }
     });
     return row;
   }
@@ -408,6 +423,7 @@
       $('leaks-sub').textContent = `The valleys are not available (${err.message}). They are rebuilt once a day.`;
       return;
     }
+    kept = d.ixp === 'kept';
     numbers(d);
     collectors(d);
     compare(d);

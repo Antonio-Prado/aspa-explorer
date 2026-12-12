@@ -2,6 +2,8 @@
 
 RAVEN (github.com/nokia/bgp-routing-security-monitor, Nokia, BSD-3-Clause) has a command, `aspa recommend`, that suggests the ASPA an AS should publish from the routes that a network receives over BMP: every adjacent pair of an AS_PATH is read as provider and customer, the AS closer to the collector being the provider of the one closer to the origin, and the pairs are counted over the routes (`internal/aspa/recommender`). This site has *A starting point for the ASPA*, from `site/evidence.js`: the neighbour of the origin is taken as its provider only when the route goes on from it to a Tier-1 network that is not the neighbour itself, because a network passes the routes of its peers and providers on to its customers only, so a route that climbed to a Tier-1 through N came to N from a customer. `tools/compare-recommenders.mjs` runs both over the same table dumps and judges them against the ASPAs that the ASes published. Run on 9 November 2026.
 
+> **Since 1.120.0** the site reads the paths as a router does: the exchange-point ASes stay in them, and an exchange-point AS right above the origin that the routes do not show as a provider of the ordinary kind is proposed as a route server that puts its own AS in the paths (for the ASPA verification it is a provider of its members). The tool does the same now. The numbers below come from the run of 9 November 2026, when the site and the tool left the exchange-point ASes out of the paths; that run has not been repeated.
+
 ## Method
 
 - **Routes**: the table dumps of 00:00 UTC of the 30 collectors that the valley job reads (sixteen of RIPE RIS, fourteen of RouteViews), 600,058,939 routes; a first run on `rrc00` and `route-views2` only, 73,011,087 routes.

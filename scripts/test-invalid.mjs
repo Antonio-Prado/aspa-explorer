@@ -8,11 +8,11 @@ import { announcementsOf, blankDay, count, buildReport, dayOf, buildLast, collec
 let passed = 0;
 const test = (name, fn) => { fn(); passed++; console.log('ok  ', name); };
 
-test('the announcements of a message: origin first, prepending and IXP ASes dropped, AS_SETs skipped', () => {
+test('the announcements of a message: origin first, prepending dropped, every AS kept (a route server too), AS_SETs skipped', () => {
   const m = { peer_asn: '3333', path: [3333, 100, 100, 5, 5, 9], announcements: [{ prefixes: ['192.0.2.0/24', '198.51.100.0/24'] }, { prefixes: ['203.0.113.0/24'] }] };
-  const a = announcementsOf(m, new Set([100]));
+  const a = announcementsOf(m);
   assert.equal(a.length, 3);
-  assert.deepEqual(a[0].path, [9, 5, 3333]);
+  assert.deepEqual(a[0].path, [9, 5, 100, 3333]);
   assert.equal(a[2].prefix, '203.0.113.0/24');
   assert.deepEqual(announcementsOf({ path: [1, [2, 3], 4], announcements: [{ prefixes: ['10.0.0.0/8'] }] }), []);
   assert.deepEqual(announcementsOf({ path: [], announcements: [] }), []);
@@ -54,6 +54,20 @@ test('the report sums the days and ranks the origins and the prefixes', () => {
   assert.equal(r.prefixes[0].invalid, 20);
   assert.deepEqual(r.hours.map((h) => h.at), ['2026-10-17T03:00:00Z', '2026-10-18T04:00:00Z']);
   assert.equal(r.from, '2026-10-17'); assert.equal(r.to, '2026-10-18');
+  assert.equal(r.ixp, 'kept');
+  assert.equal(r.ixp_kept_from, undefined);                                   // no day says when: nothing to tell
+});
+
+test('the report says from when the ASes of the exchange points stay in the paths, while hours of before are in it', () => {
+  const old = blankDay('2026-12-12'), mixed = blankDay('2026-12-13'), last = blankDay('2026-12-14');
+  old.hours[5].announcements = 10;                                            // a day of before: no ixp_kept_from
+  mixed.hours[6].announcements = 10; mixed.hours[9].announcements = 10; mixed.ixp_kept_from = '2026-12-13T09:12:00Z';
+  last.hours[1].announcements = 10; last.ixp_kept_from = '2026-12-14T00:00:30Z';
+  assert.equal(buildReport([old, mixed, last]).ixp_kept_from, '2026-12-13T09:12:00Z');
+  assert.equal(buildReport([mixed, last]).ixp_kept_from, '2026-12-13T09:12:00Z');   // 06:00 of that day is of before
+  mixed.hours[6].announcements = 0;
+  assert.equal(buildReport([mixed, last]).ixp_kept_from, undefined);          // the hour of the change and those after it only
+  assert.equal(buildReport([last]).ixp_kept_from, undefined);
 });
 
 test('no days gives an empty report', () => {
@@ -117,6 +131,8 @@ test('a run that crosses midnight UTC puts each announcement in the day it arriv
   assert.equal(before.date, '2026-10-20');
   assert.equal(after.date, '2026-10-21');
   assert.equal(days.size, 2);
+  assert.equal(before.ixp_kept_from, '2026-10-20T23:55:00Z');                 // the first run that keeps the ASes of the exchange points
+  assert.equal(after.ixp_kept_from, '2026-10-21T00:01:00Z');
 });
 
 test('a day keeps a bounded number of (prefix, origin) pairs, and only prefixes', () => {

@@ -47,7 +47,7 @@ await test('valleys of a day of the past: the routes whose verdict depends on an
   const S = (o) => new Map(Object.entries(o).map(([c, p]) => [Number(c), new Set(p)]));
   // known at 00:00: AS10 lists AS1 only, AS30 and AS31 list nobody; the open change adds AS2 to AS10
   const known = S({ 10: [1], 30: [0], 31: [0], 40: [1] }), after = S({ 10: [1, 2], 30: [0], 31: [0], 40: [1] });
-  const l = new Leaks(known, new Set(), () => 'unknown', { states: [after], delta: new Set([10]) });
+  const l = new Leaks(known, () => 'unknown', { states: [after], delta: new Set([10]) });
   l.add(30, 'rrc00', [30, 2, 10], 24, false);          // invalid now, not with AS2 listed: soft
   l.add(31, 'rrc00', [31, 2, 10], 24, false);          // the same through another feeder: another place, soft
   l.add(30, 'rrc00', [30, 3, 40], 24, false);          // AS40 is not touched by the change: invalid, firm
@@ -61,14 +61,14 @@ await test('valleys of a day of the past: the routes whose verdict depends on an
   const row = addHistory([], '2026-10-06', r)[0];
   assert.deepEqual([row.rule, row.invalid, row.invalid_soft, row.invalid_could, row.unclear, row.unclear_soft], [2, 3, 2, 0, 3, 2]);
   // a day of the past where no change of the ASPAs was open at the time of the dumps: of the rule all the same, and nothing soft
-  const calm = new Leaks(known, new Set(), () => 'unknown', { states: [], delta: new Set() });
+  const calm = new Leaks(known, () => 'unknown', { states: [], delta: new Set() });
   calm.add(30, 'rrc00', [30, 2, 10], 24, false);
   const rc = calm.result();
   assert.deepEqual(rc.total.soft, { valid: 0, unknown: 0, invalid: 0 });
   const rowc = addHistory([], '2026-10-30', rc)[0];
   assert.deepEqual([rowc.rule, rowc.invalid, rowc.invalid_soft, rowc.invalid_could, rowc.unclear_soft], [2, 1, 0, 0, 0]);
   // today's valleys are not judged with the timeline, and have none of the new fields
-  const now = new Leaks(known, new Set(), () => 'unknown');
+  const now = new Leaks(known, () => 'unknown');
   now.add(30, 'rrc00', [30, 2, 10], 24, false);
   const rn = now.result();
   assert.equal(rn.total.soft, undefined);

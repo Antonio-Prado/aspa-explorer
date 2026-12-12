@@ -7,8 +7,10 @@
 //
 // OUT_DIR gets invalid-days/YYYYMMDD.json (one file for each day, kept 14 days), invalid.json (the report) and invalid-last.json (what this run saw, by origin).
 // Environment: ASPA_DATA (Routinator's jsonext, default http://127.0.0.1:8080/data/aspas.json), WATCH_HOSTS (the collectors of RIS
-// Live to listen to, comma separated; default all of them: it costs about a tenth of a core), WATCH_ADOPTION (the file with the IXP ASes,
-// default adoption.json in OUT_DIR).
+// Live to listen to, comma separated; default all of them: it costs about a tenth of a core).
+// The paths are judged as they are, as a router judges them: the AS of an exchange point stays in a path (a route server that puts its
+// own AS in the paths is a provider of its members for the ASPA verification). Before 1.120.0 the ASes of the list of exchange points of
+// CAIDA were left out: a day file says from when it was written so (ixp_kept_from), and the report says it while hours of before are in it.
 import { readFileSync } from 'node:fs';
 import { readFile, writeFile, rename, mkdir, readdir, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -25,15 +27,14 @@ export const LAST_TOP = 5000;       // every origin that reached the threshold m
 export const LAST_DETAIL = 300;     // the busiest origins get their prefixes, the others only the counts
 const VERDICT = ['valid', 'unknown', 'invalid'];
 
-// The announcements of one RIS Live message: [{prefix, path (origin first, no prepending, no IXP ASes), peer}]; paths with an AS_SET
+// The announcements of one RIS Live message: [{prefix, path (origin first, no prepending), peer}]; paths with an AS_SET
 // (a nested array) are left out, as everywhere on the site.
-export function announcementsOf(data, ixp = new Set()) {
+export function announcementsOf(data) {
   const raw = data && data.path;
   if (!Array.isArray(raw) || !raw.length || !raw.every((n) => Number.isInteger(n))) return [];
   const path = [];
   for (let i = raw.length - 1; i >= 0; i--) {
     const a = raw[i];
-    if (ixp.has(a)) continue;
     if (path[path.length - 1] !== a) path.push(a);
   }
   const out = [];
@@ -117,6 +118,9 @@ export function buildReport(days, now = Date.now(), top = 50) {
     for (const [as, [a, inv]] of Object.entries(d.origins)) { const e = origins.get(as) || [0, 0]; e[0] += a; e[1] += inv; origins.set(as, e); }
     for (const [k, n] of Object.entries(d.prefixes)) prefixes.set(k, (prefixes.get(k) || 0) + n);
   }
+  // the moment from which the paths keep the ASes of the exchange points, while hours of before (when they were left out) are in the report
+  const keptFrom = days.map((d) => d.ixp_kept_from).filter(Boolean).sort()[0] || null;
+  const mixed = keptFrom !== null && hours.some((h) => h.at < `${keptFrom.slice(0, 13)}:00:00Z`);
   const prefixCount = new Map();                                   // distinct prefixes with an invalid announcement, by origin
   for (const k of prefixes.keys()) { const as = k.slice(k.lastIndexOf('|') + 1); prefixCount.set(as, (prefixCount.get(as) || 0) + 1); }
   const withInvalid = [...origins].filter(([, [, inv]]) => inv > 0);
@@ -127,6 +131,7 @@ export function buildReport(days, now = Date.now(), top = 50) {
   return {
     generated: new Date(now).toISOString().replace(/\.\d+Z$/, 'Z'),
     from: days.length ? days[0].date : null, to: days.length ? days[days.length - 1].date : null,
+    ixp: 'kept', ...(mixed ? { ixp_kept_from: keptFrom } : {}),
     profile: {
       seconds, messages, announcements, valid, unknown, invalid,
       invalid_share: announcements ? Math.round((invalid / announcements) * 1e6) / 1e4 : 0,
@@ -142,10 +147,22 @@ export function buildReport(days, now = Date.now(), top = 50) {
 function readDay(dir, date) {
   try { return JSON.parse(readFileSync(join(dir, `${date.replaceAll('-', '')}.json`), 'utf8')); } catch { return blankDay(date); }
 }
-// the documents of the days a run touches, by the day of each moment (a run that crosses midnight UTC touches two)
+// the documents of the days a run touches, by the day of each moment (a run that crosses midnight UTC touches two); a day that
+// had no run that keeps the ASes of the exchange points in the paths gets the moment of the first one
 export function makeDays(dir) {
   const days = new Map();
-  return { days, at: (ms) => { const d = dayOf(ms); if (!days.has(d)) days.set(d, readDay(dir, d)); return days.get(d); } };
+  return {
+    days,
+    at: (ms) => {
+      const d = dayOf(ms);
+      if (!days.has(d)) {
+        const doc = readDay(dir, d);
+        if (!doc.ixp_kept_from) doc.ixp_kept_from = new Date(ms).toISOString().replace(/\.\d+Z$/, 'Z');
+        days.set(d, doc);
+      }
+      return days.get(d);
+    },
+  };
 }
 const writeJson = async (file, value) => { await writeFile(`${file}.tmp`, JSON.stringify(value)); await rename(`${file}.tmp`, file); };
 
@@ -158,8 +175,6 @@ async function main() {
   const data = await (await fetch(process.env.ASPA_DATA || 'http://127.0.0.1:8080/data/aspas.json', { headers: { 'User-Agent': UA } })).json();
   if (!Array.isArray(data.aspas) || !data.aspas.length) throw new Error('the ASPA data is empty');
   const aspas = aspaMap(data.aspas);
-  let ixp = new Set();
-  try { ixp = new Set(JSON.parse(await readFile(process.env.WATCH_ADOPTION || join(out, 'adoption.json'), 'utf8')).ixp || []); } catch { /* no list */ }
   const hosts = (process.env.WATCH_HOSTS || '').split(',').map((s) => s.trim()).filter(Boolean);
 
   const { days, at: dayAt } = makeDays(dir);
@@ -181,7 +196,7 @@ async function main() {
       if (sec.at) { const sh = (days.get(dayOf(sec.at * 1000)) || d).hours[new Date(sec.at * 1000).getUTCHours()]; sh.peak_ann = Math.max(sh.peak_ann, sec.ann); sh.peak_inv = Math.max(sh.peak_inv, sec.inv); }
       sec = { at: s, ann: 0, inv: 0 };
     }
-    for (const a of announcementsOf(m, ixp)) {
+    for (const a of announcementsOf(m)) {
       stat.announcements++;
       const k = classify(aspas, a.path);
       sec.ann++; if (k === 2) sec.inv++;
