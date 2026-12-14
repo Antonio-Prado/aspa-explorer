@@ -9,6 +9,12 @@ A few numbers were deployed and folded into the next release without a tag of th
 
 ## [Unreleased]
 
+## [1.119.5] - 2026-12-14
+
+### Changed
+
+- The days of rrc00 from 23 October to 5 December 2026 are read again from the archive of RIPE RIS, like the days before them: in those weeks the recorder of the site stopped six times (the longest on 22 November, 12:36-22:12 UTC) and used the earlier detector until 16 November. The page takes the days of the recorder from 6 December; the guide and the page Incidents say so.
+
 ## [1.119.4] - 2026-12-12
 
 ### Changed
