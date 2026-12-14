@@ -13,6 +13,7 @@ mod atr;
 mod deg;
 mod flaps;
 mod life;
+mod order;
 mod record;
 mod reg;
 mod rel;

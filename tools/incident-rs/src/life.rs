@@ -5,6 +5,7 @@
 //   incident-rs incidents [--caida FILE.bz2] [--roas FILE.json.xz] [--delegations DIR] [--links FILE] [--open OPEN.jsonl] IN.jsonl.gz OUT.jsonl
 // --open: at the end the incidents that are still open are written there (end_reason dataset_end), as --flush-open does.
 use crate::atr::Session;
+use crate::order::Reorder;
 use crate::record::{Clock, Key, Net};
 use crate::{asm, atr, deg, flaps, record, reg, rel, roas, scale, vol};
 use flate2::read::MultiGzDecoder;
@@ -360,8 +361,9 @@ impl Engine {
     }
 }
 
-// one file of records (gzip or not) through the engine
-pub fn read_file(engine: &mut Engine, t: &Tables, file: &str, out: &mut impl Write) -> std::io::Result<u64> {
+// one file of records (gzip or not) through the engine, in the order of time when the records wait for it (order.rs): what
+// still waits at the end stays in `order`
+pub fn read_file(engine: &mut Engine, order: &mut Reorder, t: &Tables, file: &str, out: &mut impl Write) -> std::io::Result<u64> {
     let f = File::open(file)?;
     let input: Box<dyn BufRead> = if file.ends_with(".gz") { Box::new(BufReader::with_capacity(1 << 20, MultiGzDecoder::new(f))) } else { Box::new(BufReader::with_capacity(1 << 20, f)) };
     let mut n = 0;
@@ -369,13 +371,51 @@ pub fn read_file(engine: &mut Engine, t: &Tables, file: &str, out: &mut impl Wri
         let raw = raw?;
         let line = match std::str::from_utf8(&raw) { Ok(l) => l.trim(), Err(_) => continue };
         if line.is_empty() { continue; }
-        if engine.process(line, t, out) { n += 1; }
+        if order.passes() {
+            if engine.process(line, t, out) { n += 1; }
+        } else {
+            order.push(line, &mut |l| if engine.process(l, t, out) { n += 1; });
+        }
     }
     Ok(n)
 }
 
+// the records that still wait, all of them, through the engine
+fn drain(engine: &mut Engine, order: &mut Reorder, t: &Tables, out: &mut impl Write) -> u64 {
+    let mut n = 0;
+    order.drain(&mut |l| if engine.process(l, t, out) { n += 1; });
+    n
+}
+
+// the margin of the order of time, in seconds: 0 (the records go on as they come) unless it is given
+fn margin(text: Option<&str>) -> i64 {
+    match text.map(str::parse::<i64>) {
+        None => 0,
+        Some(Ok(m)) if m >= 0 => m,
+        _ => { eprintln!("the margin of the order of time is a number of seconds"); std::process::exit(2) }
+    }
+}
+
+fn report(order: &Reorder) {
+    if order.margin > 0 || order.late > 0 {
+        println!("order of time: margin {} s, {} records waiting, {} came after a newer record had gone on, the latest came {} s after a newer one",
+            order.margin, order.waiting(), order.late, order.most_late);
+    }
+}
+
+// the records that wait after FILE, next to the state of `run`
+fn waiting_file(file: &str) -> String { format!("reorder_after_{}.gz", file.rsplit('/').next().unwrap().split('.').next().unwrap()) }
+
+// every file of records that waited but KEEP
+fn forget_waiting(keep: Option<&str>) {
+    for f in glob("reorder_after_*.gz") {
+        if Some(f.as_str()) != keep { let _ = std::fs::remove_file(&f); }
+    }
+}
+
 pub fn run(args: &[String]) {
     let (mut caida, mut roa_file, mut delegations, mut link_file, mut open_file, mut state_file, mut files) = (None, None, None, None, None, None, Vec::new());
+    let mut reorder = None;
     let mut it = args.iter();
     while let Some(a) = it.next() {
         match a.as_str() {
@@ -385,19 +425,23 @@ pub fn run(args: &[String]) {
             "--links" => link_file = it.next().cloned(),
             "--open" => open_file = it.next().cloned(),
             "--state" => state_file = it.next().cloned(),
+            "--reorder" => reorder = Some(margin(it.next().map(String::as_str).or(Some("")))),
             _ => files.push(a.clone()),
         }
     }
     if files.len() != 2 {
-        eprintln!("usage: incident-rs incidents [--caida FILE.bz2] [--roas FILE.json.xz] [--delegations DIR] [--links FILE] [--state FILE] [--open OPEN.jsonl] IN.jsonl[.gz] OUT.jsonl");
+        eprintln!("usage: incident-rs incidents [--caida FILE.bz2] [--roas FILE.json.xz] [--delegations DIR] [--links FILE] [--state FILE] [--open OPEN.jsonl] [--reorder SECONDS] IN.jsonl[.gz] OUT.jsonl");
         std::process::exit(2);
     }
+    let mut order = Reorder::new(reorder.unwrap_or(0));
     let t = Tables { rel: caida.as_deref().map(rel::Relationships::load).unwrap_or_default(), roas: roa_file.as_deref().map(roas::Roas::load).unwrap_or_default(),
         registry: delegations.as_deref().map(reg::Registry::load).unwrap_or_default(), links: link_file.as_deref().map(asm::Links::load).unwrap_or_default() };
     let mut engine = state_file.as_deref().and_then(Engine::load).unwrap_or_default();
     let mut out = BufWriter::with_capacity(1 << 20, File::create(&files[1]).expect("output"));
-    let n = read_file(&mut engine, &t, &files[0], &mut out).expect("read");
+    // one file is the whole of the data: nothing waits after it
+    let n = read_file(&mut engine, &mut order, &t, &files[0], &mut out).expect("read") + drain(&mut engine, &mut order, &t, &mut out);
     out.flush().unwrap();
+    report(&order);
     let written = engine.written;
     let left = match open_file {
         Some(f) => { let mut o = BufWriter::new(File::create(f).expect("the file of the open incidents")); engine.flush_open(&mut o) }
@@ -476,6 +520,13 @@ pub fn run_dir(args: &[String]) {
         println!("loading state from previous run ('{}')...", STATE_FILE);
         Engine::load(STATE_FILE).unwrap_or_else(|| { eprintln!("the state cannot be read: move it away to start from an empty one"); std::process::exit(1) })
     } else { Engine::default() };
+    // the order of time (order.rs): INCIDENTS_REORDER_SECONDS, 0 when it is not set. The records that wait after a file are
+    // written next to the state, in reorder_after_<file>.gz, before it; only the one of the last file of the state is read
+    let mut order = Reorder::new(margin(std::env::var("INCIDENTS_REORDER_SECONDS").ok().as_deref()));
+    if let Some(w) = engine.processed.last().map(|f| waiting_file(f)).filter(|w| std::path::Path::new(w).exists()) {
+        if let Err(e) = order.load(&w) { eprintln!("{}: {}", w, e); std::process::exit(1); }
+        println!("{} records wait from '{}'", order.waiting(), w);
+    }
     let mut total = 0u64;
     for file in &files {
         if engine.processed.contains(file) { println!("skipping '{}' (already processed)...", file); continue; }
@@ -483,24 +534,35 @@ pub fn run_dir(args: &[String]) {
         let (output, tmp) = (format!("incidents_{}.jsonl", base), format!("incidents_{}.jsonl.tmp", base));
         println!("\nprocessing '{}' -> '{}'...", file, output);
         let mut out = BufWriter::with_capacity(1 << 20, File::create(&tmp).expect("output"));
-        match read_file(&mut engine, &t, file, &mut out).and_then(|n| out.flush().map(|_| n)) {
+        match read_file(&mut engine, &mut order, &t, file, &mut out).and_then(|n| out.flush().map(|_| n)) {
             Ok(n) => total += n,
             Err(e) => { let _ = std::fs::remove_file(&tmp); eprintln!("\nerror reading {}: {}", file, e); std::process::exit(1); }
         }
         drop(out);
         std::fs::rename(&tmp, &output).expect("rename");
         engine.processed.push(file.clone());
+        // what waits after this file, then the state, then the file of what waited before is let go
+        let kept = if order.waiting() > 0 {
+            let w = waiting_file(file);
+            order.save(&w).expect("the file of the records that wait");
+            Some(w)
+        } else { None };
         println!("\nfinished '{}'. saving {} active incidents...", file, engine.open_incidents());
         engine.save(STATE_FILE);
+        forget_waiting(kept.as_deref());
         summary(&output, &format!("incidents_{}", base));
     }
-    if flush_open && engine.open_incidents() > 0 {
-        println!("\nflushing {} open incidents at dataset end...", engine.open_incidents());
+    if flush_open && (engine.open_incidents() > 0 || order.waiting() > 0) {
+        // the end of the data: the records that wait go on first, and the incidents they end are written with the open ones
         let mut o = BufWriter::new(File::create("incidents_open.jsonl").expect("the file of the open incidents"));
+        total += drain(&mut engine, &mut order, &t, &mut o);
+        println!("\nflushing {} open incidents at dataset end...", engine.open_incidents());
         engine.flush_open(&mut o);
         o.flush().expect("write");
         engine.save(STATE_FILE);
+        forget_waiting(None);
     }
+    report(&order);
     println!("\nall files processed successfully! total raw updates evaluated: {}.", total);
 }
 
