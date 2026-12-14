@@ -68,11 +68,11 @@ fi
 
 # 3. the incidents
 RS=${INCIDENTS_RS:-$CODE/incident-rs}
-# the records of RIS Live wait up to half an hour to reach the detectors in the order of their time (tools/incident-rs/src/order.rs):
+# the records of RIS Live wait up to an hour to reach the detectors in the order of their time (tools/incident-rs/src/order.rs):
 # RIS Live hands out the messages of some peers minutes after newer ones (from 11 to 14 December 2026, 13 minutes at most; from
 # 29 November to 1 December, for some, more than half an hour), and out of order each of them would end an incident early and
-# open a second one. A record later than the margin goes on as before. The incidents are written up to half an hour later
-export INCIDENTS_REORDER_SECONDS=${INCIDENTS_REORDER_SECONDS:-1800}
+# open a second one. A record later than the margin goes on as before. The incidents are written up to an hour later
+export INCIDENTS_REORDER_SECONDS=${INCIDENTS_REORDER_SECONDS:-3600}
 if [ -x "$RS" ] && [ -f active_state.rs.bin ]; then ENGINE=rs; else ENGINE=py; fi
 if ls data/records_*.jsonl.gz >/dev/null 2>&1; then
   if [ "$ENGINE" = rs ]; then "$RS" run; else "$PY" "$CODE/incident.py"; fi
