@@ -4,13 +4,14 @@
 //
 //   node scripts/build-trends.mjs OUT_FILE [REGISTRY_FILE]
 //
-// Environment: TRENDS_EVENTS, the URL or file of events.json (default the one of the public project, history branch).
+// Environment: TRENDS_EVENTS, the URL or file of events.json (default the one of the public project, history branch, or, when GitLab
+// does not answer, the copy of scripts/fetch-archive.mjs: scripts/history-files.mjs).
 // The registry (asn-registry.json) lists every AS number that a registry has allocated or assigned: a customer that is not in it
 // (a number that is private, reserved, available or in no delegation file) counts as unknown.
 import { readFile, writeFile, rename } from 'node:fs/promises';
 import { join } from 'node:path';
+import { historyFile } from './history-files.mjs';
 
-const EVENTS = 'https://gitlab.dei.unipd.it/api/v4/projects/5246/repository/files/events.json/raw?ref=history';
 const UA = 'aspa-explorer (https://aspa.ping6.it; antonio.prado@dei.unipd.it)';
 const RIR_OF = { r: 'ripe', a: 'arin', p: 'apnic', l: 'lacnic', f: 'afrinic' };
 
@@ -63,8 +64,13 @@ async function main() {
   const out = process.argv[2];
   if (!out) { console.error('usage: node scripts/build-trends.mjs OUT_FILE [REGISTRY_FILE]'); process.exit(2); }
   const regFile = process.argv[3] || join(out, '..', 'asn-registry.json');
-  const src = process.env.TRENDS_EVENTS || EVENTS;
-  const events = /^https?:/.test(src) ? await (await fetch(src, { headers: { 'User-Agent': UA } })).json() : JSON.parse(await readFile(src, 'utf8'));
+  const src = process.env.TRENDS_EVENTS;
+  const getJson = async (url) => {
+    const r = await fetch(url, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(60000) });
+    if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`);
+    return r.json();
+  };
+  const events = !src ? await historyFile('events') : /^https?:/.test(src) ? await getJson(src) : JSON.parse(await readFile(src, 'utf8'));
   if (!Array.isArray(events) || !events.length) throw new Error('the events are empty: not publishing');
   const where = registryOf(JSON.parse(await readFile(regFile, 'utf8')));
   const today = new Date().toISOString().slice(0, 10);

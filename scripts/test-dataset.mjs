@@ -21,10 +21,11 @@ test('the README names every file of the snapshot and the license', () => {
   assert.ok(text.includes(LICENSE));
 });
 
-test('the files come from the site given, or from the history branch', () => {
+test('the files come from the site given, the history branch from its copy on the site (not GitLab)', () => {
   const list = FILES('https://example.org');
   assert.ok(list.filter(([n]) => ['aspas.csv', 'adoption.json', 'trends.json'].includes(n)).every(([, u]) => u.startsWith('https://example.org/api/v1/')));
-  assert.ok(list.filter(([n]) => ['history.json', 'events.json'].includes(n)).every(([, u]) => u.includes('ref=history')));
+  assert.ok(list.filter(([n]) => ['history.json', 'events.json', 'visibility.json'].includes(n)).every(([n, u]) => u === `https://example.org/api/v1/archive/${n}`));
+  assert.ok(list.every(([, u]) => !u.includes('gitlab')));
   assert.equal(new Set(list.map(([n]) => n)).size, list.length);
 });
 

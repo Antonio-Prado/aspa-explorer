@@ -9,6 +9,10 @@ A few numbers were deployed and folded into the next release without a tag of th
 
 ## [Unreleased]
 
+### Fixed
+
+- The per-AS API, badges and feeds, and the trends, no longer stop when the GitLab of the Department does not answer: they read the files of the `history` branch from the copy that the host keeps every ten minutes (`scripts/history-files.mjs`), which is as new as the branch while GitLab is down, and GitLab is asked with a time limit. On 18 and 19 December 2026 GitLab answered 502 for 31 hours, and the API was not rebuilt in all that time; the trends had read the error page as JSON. The monthly dataset takes the three files of the history from that copy too, not from GitLab.
+
 ### Changed
 
 - The proxy of `/data/` to the validator of the site (`deploy/nginx/rpki-proxy.conf`) no longer refreshes its copy in the background, and gives the validator 1 second to connect instead of 5. With the background update, a validator that did not answer was covered by its expired copy for as long as it stayed down, and the second validator was never asked for `status.json` or `aspas.json`. Now the second answers after about a second, and the Status page says so. Tested on 14 December 2026 with the first validator unreachable and with one that accepts the connection but never completes TLS.

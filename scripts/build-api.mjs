@@ -8,11 +8,13 @@
 // Inputs (environment, with defaults for the production host):
 //   ASPA_DATA    URL or file of Routinator's jsonext      http://127.0.0.1:8080/data/aspas.json
 //   ASPA_BRANCH  base URL of the `history` branch files    GitLab API of the public project
+//   ASPA_ARCHIVE the copy of those files, read when GitLab does not answer   /var/db/aspa-gen/archive (scripts/fetch-archive.mjs)
 // Plain HTTP calls, no dependencies (Node.js 18+).
 
 import { createRequire } from 'node:module';
 import { mkdir, writeFile, readFile, rename, rm, readdir, symlink, lstat } from 'node:fs/promises';
 import { join } from 'node:path';
+import { historyFile, BRANCH_FILES, COPY_DIR } from './history-files.mjs';
 
 const require = createRequire(import.meta.url);
 const History = require('../site/history.js');
@@ -242,14 +244,13 @@ async function main() {
   const out = process.argv[2];
   if (!out) { console.error('usage: build-api.mjs OUT_DIR [--no-switch]'); process.exit(2); }
   const dataUrl = process.env.ASPA_DATA || 'http://127.0.0.1:8080/data/aspas.json';
-  const branch = process.env.ASPA_BRANCH || 'https://gitlab.dei.unipd.it/api/v4/projects/5246/repository/files';
-  const file = (name) => `${branch}/${name}/raw?ref=history`;
+  const branch = { src: process.env.ASPA_BRANCH || BRANCH_FILES, copy: process.env.ASPA_ARCHIVE || COPY_DIR };
   const data = await getJson(dataUrl);
   if (!Array.isArray(data.aspas) || !data.aspas.length) throw new Error('the ASPA data is empty: not publishing');
-  const events = await getJson(branch.startsWith('http') ? file('events.json') : join(branch, 'events.json'));
+  const events = await historyFile('events', branch);
   let unseen = null;
   try {
-    const v = await getJson(branch.startsWith('http') ? file('visibility.json') : join(branch, 'visibility.json'));
+    const v = await historyFile('visibility', branch);
     unseen = new Set(Array.isArray(v) ? v : v.unseen || []);
   } catch (err) { console.error(`visibility.json not read (${err.message}): BGP checks left out`); }
   const generated = new Date().toISOString().replace(/\.\d+Z$/, 'Z');

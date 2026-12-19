@@ -15,16 +15,16 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const UA = 'aspa-explorer dataset (https://aspa.ping6.it; antonio.prado@dei.unipd.it)';
-const GITLAB = 'https://gitlab.dei.unipd.it/api/v4/projects/5246/repository/files';
 export const LICENSE = 'CC BY 4.0';
 
-// name in the archive -> where it comes from (a path of the site, or a file of the history branch)
+// name in the archive -> where it comes from: a path of the site. The three files of the history branch are the copy that the site serves
+// (scripts/fetch-archive.mjs, every 10 minutes), not GitLab, so that a snapshot does not fail when GitLab does not answer.
 export const FILES = (site) => [
   ['aspas.csv', `${site}/api/v1/aspas.csv`, 'the validated ASPAs now: customer AS and its providers'],
   ['aspas.json', `${site}/api/v1/aspas.json`, 'the same, as JSON'],
-  ['history.json', `${GITLAB}/history.json/raw?ref=history`, 'one row a day since 12 October 2023: ASPAs in total and per RIR, provider ASes, coverage'],
-  ['events.json', `${GITLAB}/events.json/raw?ref=history`, 'every change of an ASPA since 12 October 2023: [date, customer, providers or null]'],
-  ['visibility.json', `${GITLAB}/visibility.json/raw?ref=history`, 'the ASes with an ASPA that the RIPE RIS collectors do not see, with the day'],
+  ['history.json', `${site}/api/v1/archive/history.json`, 'one row a day since 12 October 2023: ASPAs in total and per RIR, provider ASes, coverage'],
+  ['events.json', `${site}/api/v1/archive/events.json`, 'every change of an ASPA since 12 October 2023: [date, customer, providers or null]'],
+  ['visibility.json', `${site}/api/v1/archive/visibility.json`, 'the ASes with an ASPA that the RIPE RIS collectors do not see, with the day'],
   ['adoption.json', `${site}/api/v1/adoption.json`, 'networks seen in BGP with an ASPA: by RIR, country and size, the largest transit networks'],
   ['resources.json', `${site}/api/v1/resources.json`, 'AS numbers allocated, advertised and with an ASPA, by RIR, region, economy, year and width; ASPAs that name numbers that are not allocated'],
   ['invalid.json', `${site}/api/v1/invalid.json`, 'the invalid announcements of the last 14 days as the RIS Live stream gives them: by hour, origin and prefix'],
