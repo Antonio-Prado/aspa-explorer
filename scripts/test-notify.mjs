@@ -20,6 +20,7 @@ import { watchRtr, describeRtrEvent, describeRtrEvents, rtrSubject, MAX_LINES, w
 import { APART_AFTER, WHAT as RTR_WHAT } from '../notifier/rtr.mjs';
 import { contactTopic, contactCaches, forContact, periodOf, describeContactEvent, describeContactEvents, contactSubject, CONTACT_A_DAY, splitEndpoint, machineOf, addAddresses } from '../notifier/rtr.mjs';
 import { run as contactRun } from '../notifier/contact.mjs';
+import { episode, urgent, episodeNote, describeRtrDigest, rtrMessage, RTR_ABOUT, EPISODE_QUIET, EPISODE_LONGEST, DIGEST_PER_CACHE } from '../notifier/rtr.mjs';
 
 let passed = 0;
 const test = async (name, fn) => { await fn(); passed++; console.log('ok  ', name); };
@@ -1552,6 +1553,187 @@ await test('rtr: the machine of a cache, by its name, IP address and port, once 
   const a = { at: '2026-12-01T10:49:53Z', severity: 'high', category: 'statistical', trigger: 'vrp_announced', raw: { vrp_announced: 98258 }, z: { vrp_announced: 636.6 } };
   const w = watchRtr(doc([a]), watchRtr(doc([]), null).saved);
   assert.deepEqual([w.events[0].endpoint, w.events[0].host], ['185.5.202.121:8323', 'rpki-01-ap.as59715.net']);
+});
+
+await test('rtr episodes: the first anomaly at once, the ones that follow in one message when the episode is over', () => {
+  const M = 60e3, t0 = Date.parse('2026-12-20T11:43:00Z');
+  const e = (min, trigger = 'vrp_withdrawn', category = 'statistical') => ({ at: new Date(t0 + min * M).toISOString(), cache: 'A', cache_id: 'a', severity: 'high', category, trigger });
+  assert.deepEqual(episode(null, [], t0), { send: [], saved: null });                       // nothing happens, nothing is open
+  const e1 = e(-2), e2 = e(8), e3 = e(9, 'apart', 'structural');
+  const open = episode(null, [e1], t0);
+  assert.deepEqual(open.send, [{ events: [e1], opens: true }]);
+  assert.deepEqual(open.saved, { since: t0, last: t0, held: [] });
+  const more = episode(open.saved, [e2, e3], t0 + 10 * M);
+  assert.deepEqual(more.send, []);                                                          // kept, the cache next to the others too
+  assert.deepEqual(more.saved, { since: t0, last: t0 + 10 * M, held: [e2, e3] });
+  assert.deepEqual(open.saved.held, []);                                                    // the state given is not touched
+  const kept = JSON.parse(JSON.stringify(more.saved));                                      // as the store keeps it
+  assert.deepEqual(episode(kept, [], t0 + 10 * M + EPISODE_QUIET - 10 * M), { send: [], saved: kept });
+  const over = episode(kept, [], t0 + 10 * M + EPISODE_QUIET);
+  assert.deepEqual(over, { send: [{ events: [e2, e3], closes: 'quiet', since: t0 }], saved: null });
+  // an episode of one message ends without a second one
+  assert.deepEqual(episode(open.saved, [], t0 + EPISODE_QUIET), { send: [], saved: null });
+  // a fault of a session does not wait, and is not said twice; the recoveries wait
+  const reset = e(20, 'reset', 'structural'), back = e(21, 'apart_over', 'structural'), moves = e(22, 'serial_advancing', 'structural');
+  assert.deepEqual([reset, e(0, 'serial_stale', 'structural'), e(0, 'protocol_error', 'structural'), e(0, 'data_regressed', 'structural'), e(0, 'disconnected', 'structural')].map(urgent), [true, true, true, true, true]);
+  assert.deepEqual([e2, e3, back, moves, null].map(urgent), [false, false, false, false, false]);
+  const mixed = episode(more.saved, [reset, back, moves], t0 + 30 * M);
+  assert.deepEqual(mixed.send, [{ events: [reset] }]);
+  assert.deepEqual(mixed.saved.held, [e2, e3, back, moves]);
+  assert.equal(mixed.saved.last, t0 + 30 * M);
+  // anomalies that never leave an hour and a half of quiet: what is kept is sent six hours after the first message, and the next one opens again
+  let st = open.saved, sent = [];
+  for (let min = 60; min <= 420; min += 60) { const r = episode(st, [e(min)], t0 + min * M); st = r.saved; sent.push(...r.send.map((m) => [min, m.opens ? 'opens' : m.closes, m.events.length])); }
+  assert.deepEqual(sent, [[360, 'longest', 6], [420, 'opens', 1]]);
+  assert.equal(EPISODE_LONGEST, 360 * M);
+  // a state that is not an episode (an older version, a broken row) is no episode
+  assert.deepEqual(episode({ held: [e1] }, [e2], t0).send, [{ events: [e2], opens: true }]);
+});
+
+await test('rtr episodes: the thirteen messages of 20 December 2026 are two, and the two of the night before stay two', () => {
+  const M = 60e3, day = (hm) => Date.parse(`2026-12-20T${hm}:00Z`);
+  // the polls that found anomalies that day, with how many (the log of the notifier): one fault on five caches, from 11:36 to 16:06 UTC
+  const found = { '00:23': 1, '04:13': 2, '11:43': 1, '11:53': 4, '12:03': 2, '12:13': 1, '13:33': 2, '13:53': 1, '14:43': 1, '14:53': 2, '15:03': 1, '15:13': 1, '15:53': 2, '16:03': 2, '16:13': 4 };
+  let st = null; const sent = [];
+  for (let t = day('00:03'); t <= day('19:53'); t += 10 * M) {
+    const hm = new Date(t).toISOString().slice(11, 16);
+    const events = Array.from({ length: found[hm] || 0 }, (_, i) => ({ at: new Date(t - 5 * M + i).toISOString(), cache_id: `c${i}`, severity: 'high', category: 'statistical', trigger: 'vrp_withdrawn' }));
+    const r = episode(st, events, t); st = r.saved;
+    sent.push(...r.send.map((m) => `${hm} ${m.opens ? 'opens' : m.closes} ${m.events.length}`));
+  }
+  assert.deepEqual(sent, ['00:23 opens 1', '04:13 opens 2', '11:43 opens 1', '17:43 quiet 23']);
+  assert.equal(st, null);
+  assert.equal(Object.values(found).reduce((a, b) => a + b, 0), 27);                         // nothing is lost: 1 + 2 + 1 + 23
+});
+
+await test('rtr episodes: the message that closes one says the anomalies cache by cache, one line each', () => {
+  const since = Date.parse('2026-12-20T11:43:02Z');
+  const connesi = { cache: 'Routinator of Connesi SpA', cache_id: 'connesi', endpoint: 'rpki.connesi.it:8323', addresses: ['109.73.81.216'] };
+  const fort = { cache: 'Fort of AS59715', cache_id: 'as59715_fort', endpoint: '185.5.202.121:8323', host: 'rpki-01-ap.as59715.net' };
+  const out = { ...connesi, at: '2026-12-20T11:41:07Z', severity: 'high', category: 'statistical', trigger: 'vrp_withdrawn', raw: { vrp_withdrawn: 1230 }, z: { vrp_withdrawn: 7.9 } };
+  const apart = { ...connesi, at: '2026-12-20T14:50:00Z', severity: 'medium', category: 'structural', trigger: 'apart', since: '2026-12-20T11:50:00Z', apart: { vrp: -2815, aspa: 0, others: 13, beyond: ['vrp'] } };
+  const back = { ...connesi, addresses: undefined, at: '2026-12-20T15:55:21Z', severity: 'high', category: 'statistical', trigger: 'vrp_announced', raw: { vrp_announced: 3416 }, z: { vrp_announced: 21.9 } };
+  const other = { ...fort, at: '2026-12-20T12:05:57Z', severity: 'high', category: 'statistical', trigger: 'vrp_withdrawn', raw: { vrp_withdrawn: 1399 }, z: { vrp_withdrawn: 9 } };
+  assert.deepEqual(describeRtrDigest([apart, other, back, out], { since, closes: 'quiet' }), [
+    'Since the message of 2026-12-20 11:43:02 UTC: 4 more anomalies on 2 caches. No new one for 90 minutes: the episode is taken as over.',
+    '',
+    'Routinator of Connesi SpA (rpki.connesi.it, 109.73.81.216, port 8323), 3 anomalies:',
+    '- 2026-12-20 11:41:07 UTC, high: the number of VRPs withdrawn was off the baseline (1230, 7.9 deviations from the usual).',
+    '- 2026-12-20 14:50:00 UTC, medium: it holds 2,815 VRPs fewer than the median of the other 13 caches followed, and has since 2026-12-20 11:50:00 UTC.',
+    '- 2026-12-20 15:55:21 UTC, high: the number of VRPs announced was off the baseline (3416, 21.9 deviations from the usual).',
+    '',
+    'Fort of AS59715 (rpki-01-ap.as59715.net, 185.5.202.121, port 8323), one anomaly:',
+    '- 2026-12-20 12:05:57 UTC, high: the number of VRPs withdrawn was off the baseline (1399, 9 deviations from the usual).',
+  ]);
+  const one = describeRtrDigest([{ ...other, cache: undefined, endpoint: undefined, severity: 'low' }], { since, closes: 'longest' });
+  assert.equal(one[0], 'Since the message of 2026-12-20 11:43:02 UTC: one more anomaly on one cache. It is 6 hours since that message: what was kept is sent now, and the next anomaly opens a new episode.');
+  assert.deepEqual(one.slice(1), ['', 'The validator, one anomaly:', '- 2026-12-20 12:05:57 UTC: the number of VRPs withdrawn was off the baseline (1399, 9 deviations from the usual).']);
+  assert.match(describeRtrDigest([out])[0], /^Since the first message of this episode: one more anomaly on one cache\. No new one for 90 minutes/);
+  // a cache with many anomalies: the first ones, then how many more
+  const many = Array.from({ length: DIGEST_PER_CACHE + 3 }, (_, i) => ({ ...out, at: new Date(Date.parse(out.at) + i * 600e3).toISOString() }));
+  const lines = describeRtrDigest(many, { since, closes: 'quiet' });
+  assert.equal(lines.length, 3 + DIGEST_PER_CACHE + 1);
+  assert.equal(lines[lines.length - 1], '- and 3 more, on the Right now page.');
+  assert.equal(rtrSubject([out], true), 'ASPA Explorer: one more anomaly in the RTR session with the validator (high)');
+  assert.equal(rtrSubject([apart, { ...apart }], true), 'ASPA Explorer: 2 more anomalies in the RTR session with the validator');
+  assert.equal(rtrSubject([out, apart]), 'ASPA Explorer: 2 anomalies in the RTR session with the validator (high)');            // the other messages, as before
+  assert.equal(episodeNote(), 'The anomalies that follow are kept and come in one message when the episode is over: after 90 minutes without a new one, or 6 hours from this message. A fault of a session (a reset, an error, records against the protocol, a serial that stops, a return to older data) is still sent at once.');
+  assert.equal(EPISODE_QUIET, 90 * 60e3);
+});
+
+await test('rtr episodes: an anomaly after the quiet time ends the episode and opens the next, in one poll', () => {
+  const M = 60e3, t0 = Date.parse('2026-12-20T11:43:00Z');
+  const e = (min) => ({ at: new Date(t0 + min * M).toISOString(), cache_id: 'a', severity: 'high', category: 'statistical', trigger: 'vrp_withdrawn' });
+  const e1 = e(5), e2 = e(200);
+  const open = episode(null, [e(-2)], t0), more = episode(open.saved, [e1], t0 + 10 * M);
+  // the service was down, or the anomaly comes with the poll that would have closed the episode: the old one is told first
+  const late = episode(more.saved, [e2], t0 + 10 * M + EPISODE_QUIET);
+  assert.deepEqual(late.send, [{ events: [e1], closes: 'quiet', since: t0 }, { events: [e2], opens: true }]);
+  assert.deepEqual(late.saved, { since: t0 + 10 * M + EPISODE_QUIET, last: t0 + 10 * M + EPISODE_QUIET, held: [] });
+  // with nothing kept, only the new episode speaks
+  assert.deepEqual(episode(open.saved, [e2], t0 + 4 * 60 * M).send, [{ events: [e2], opens: true }]);
+  // one minute before the quiet time it is still the same episode
+  assert.deepEqual(episode(more.saved, [e2], t0 + 10 * M + EPISODE_QUIET - M).send, []);
+  // a poll that comes a moment early (the one before took longer) still counts: the time is over, not one poll later
+  assert.deepEqual(episode(more.saved, [], t0 + 10 * M + EPISODE_QUIET - 400).send, [{ events: [e1], closes: 'quiet', since: t0 }]);
+  // six hours after the first message and an hour and a half after the last anomaly at once, as on 20 December 2026: it is the quiet that ends it
+  const day = episode({ since: t0, last: t0 + 270 * M, held: [e1] }, [], t0 + 360 * M - 400);
+  assert.deepEqual(day, { send: [{ events: [e1], closes: 'quiet', since: t0 }], saved: null });
+  assert.deepEqual(episode({ since: t0, last: t0 + 300 * M, held: [e1] }, [], t0 + 360 * M - 400).send, [{ events: [e1], closes: 'longest', since: t0 }]);
+});
+
+await test('rtr episodes: what the watcher itself finds: the serial that stops goes at once, the cache next to the others and the recoveries wait', () => {
+  const cache = (over = {}) => ({ id: 'a', name: 'A', endpoint: '192.0.2.1:3323', session: { connected: true, serial_stale: false, last_serial_change: '2026-12-20T08:00:00Z', ...(over.session || {}) }, anomalies: { list: over.list || [] }, ...(over.apart ? { apart: over.apart } : {}) });
+  const file = (generated, over) => ({ generated, caches: [cache(over)] });
+  const far = { vrp: -2815, aspa: 0, others: 13, beyond: ['vrp'] };
+  let st = watchRtr(file('2026-12-20T09:00:00Z'), null).saved;
+  const step = (generated, over) => { const r = watchRtr(file(generated, over), st); st = r.saved; return r.events.map((x) => [x.trigger, x.category, urgent(x)]); };
+  assert.deepEqual(step('2026-12-20T09:10:00Z', { session: { serial_stale: true, stale_after_s: 7200 } }), [['serial_stale', 'structural', true]]);
+  assert.deepEqual(step('2026-12-20T09:20:00Z', { session: { last_serial_change: '2026-12-20T09:15:00Z' } }), [['serial_advancing', 'structural', false]]);
+  assert.deepEqual(step('2026-12-20T09:30:00Z', { apart: far }), []);
+  assert.deepEqual(step('2026-12-20T12:30:00Z', { apart: far }), [['apart', 'structural', false]]);
+  assert.deepEqual(step('2026-12-20T12:40:00Z', {}), [['apart_over', 'structural', false]]);
+  // from the list of the monitor: records against the protocol and a session reset go at once, a sync out of the ordinary waits
+  const listed = [
+    { at: '2026-12-20T12:41:00Z', severity: 'high', category: 'structural', trigger: 'protocol_error', repeated: 3 },
+    { at: '2026-12-20T12:42:00Z', severity: 'high', category: 'structural', trigger: 'reset' },
+    { at: '2026-12-20T12:43:00Z', severity: 'high', category: 'structural', trigger: 'data_regressed' },
+    { at: '2026-12-20T12:44:00Z', severity: 'high', category: 'statistical', trigger: 'vrp_withdrawn', raw: { vrp_withdrawn: 1230 }, z: { vrp_withdrawn: 7.9 } },
+    { at: '2026-12-20T12:45:00Z', severity: 'high', category: 'another', trigger: 'something_new' },
+  ];
+  assert.deepEqual(step('2026-12-20T12:50:00Z', { list: listed }), [['protocol_error', 'structural', true], ['reset', 'structural', true], ['data_regressed', 'structural', true], ['vrp_withdrawn', 'statistical', false], ['something_new', 'another', true]]);
+});
+
+await test('rtr episodes: the message of the operator, as the service sends it: a row of before, the one that opens and the one that closes', () => {
+  const site = 'https://aspa.ping6.it', stop = 'https://aspa.ping6.it/subscription.html#unsubscribe=1.0';
+  const fort = { cache: 'Fort of AS59715', cache_id: 'as59715_fort', endpoint: '185.5.202.121:8323', host: 'rpki-01-ap.as59715.net' };
+  const ns2 = { cache: 'Routinator of Karsolink, ns2', cache_id: 'karsolink2', endpoint: 'ns2.karsolink.com:3323', addresses: ['217.197.106.130'] };
+  const up = (c, at, n, z) => ({ ...c, at, severity: 'high', category: 'statistical', trigger: 'vrp_announced', raw: { vrp_announced: n }, z: { vrp_announced: z } });
+  const back = (c, at) => ({ ...c, at, severity: 'medium', category: 'structural', trigger: 'apart_over' });
+  const events = [up(fort, '2026-12-20T16:00:58Z', 3315, 21.3), up(ns2, '2026-12-20T16:06:10Z', 3642, 23.3), back(fort, '2026-12-20T16:10:00Z'), back(ns2, '2026-12-20T16:10:00Z')];
+  const stored = (job) => JSON.parse(JSON.stringify(job));                                   // as the outbox keeps it
+  // a row queued before the episodes: the text of the message of 20 December 2026, 16:13 UTC, word for word
+  const old = rtrMessage(stored({ type: 'rtr', events }), site);
+  assert.equal(old.subject, 'ASPA Explorer: 4 anomalies in the RTR session with the validator (high)');
+  assert.equal(old.mail(stop), [
+    'High anomaly on Fort of AS59715 (rpki-01-ap.as59715.net, 185.5.202.121, port 8323) at 2026-12-20 16:00:58 UTC: the number of VRPs announced was off the baseline (3315, 21.3 deviations from the usual). The sync was unlike the ones before it.',
+    'High anomaly on Routinator of Karsolink, ns2 (ns2.karsolink.com, 217.197.106.130, port 3323) at 2026-12-20 16:06:10 UTC: the number of VRPs announced was off the baseline (3642, 23.3 deviations from the usual). The sync was unlike the ones before it.',
+    'Medium anomaly on Fort of AS59715 at 2026-12-20 16:10:00 UTC: the cache is back in line with the other caches.',
+    'Medium anomaly on Routinator of Karsolink, ns2 at 2026-12-20 16:10:00 UTC: the cache is back in line with the other caches.',
+    '', 'Details: https://aspa.ping6.it/now.html#rtr-title', '',
+    'You receive this because you subscribed to the status alerts of ASPA Explorer. To stop:', stop, '',
+    'An independent RTR client follows the validator of the site as a router would; its detector compares each sync with the ones before it. An anomaly is a sync out of the ordinary, not a verdict on the data.',
+  ].join('\n'));
+  assert.equal(old.hook.episode, null);
+  assert.equal('since' in old.hook, false);
+  assert.deepEqual(old.hook.anomalies[2], { at: '2026-12-20T16:10:00Z', cache: 'Fort of AS59715', cache_id: 'as59715_fort', severity: 'medium', category: 'structural', trigger: 'apart_over', values: {}, z: {} });
+  // the first message of an episode: the same lines, and what follows
+  const opens = rtrMessage(stored({ type: 'rtr', events: [events[0]], opens: true }), site);
+  assert.equal(opens.subject, 'ASPA Explorer: an anomaly in the RTR session with the validator (high)');
+  assert.deepEqual(opens.mail(stop).split('\n'), [old.lines[0], '', episodeNote(), '', 'Details: https://aspa.ping6.it/now.html#rtr-title', '', 'You receive this because you subscribed to the status alerts of ASPA Explorer. To stop:', stop, '', RTR_ABOUT]);
+  assert.equal(opens.hook.episode, 'opens');
+  assert.equal(opens.hook.text, `${old.lines[0]} ${episodeNote()}`);
+  // the one that closes it: cache by cache, the page of the period, and since when
+  const since = Date.parse('2026-12-20T11:43:02.807Z');
+  const closes = rtrMessage(stored({ type: 'rtr', events, closes: 'quiet', since }), site);
+  assert.equal(closes.subject, 'ASPA Explorer: 4 more anomalies in the RTR session with the validator (high)');
+  assert.deepEqual(closes.mail(stop).split('\n'), [
+    'Since the message of 2026-12-20 11:43:02 UTC: 4 more anomalies on 2 caches. No new one for 90 minutes: the episode is taken as over.',
+    '',
+    'Fort of AS59715 (rpki-01-ap.as59715.net, 185.5.202.121, port 8323), 2 anomalies:',
+    '- 2026-12-20 16:00:58 UTC, high: the number of VRPs announced was off the baseline (3315, 21.3 deviations from the usual).',
+    '- 2026-12-20 16:10:00 UTC, medium: the cache is back in line with the other caches.',
+    '',
+    'Routinator of Karsolink, ns2 (ns2.karsolink.com, 217.197.106.130, port 3323), 2 anomalies:',
+    '- 2026-12-20 16:06:10 UTC, high: the number of VRPs announced was off the baseline (3642, 23.3 deviations from the usual).',
+    '- 2026-12-20 16:10:00 UTC, medium: the cache is back in line with the other caches.',
+    '', 'Details: https://aspa.ping6.it/now.html#rtr-w-20261220T1545Z-20261220T1640Z', '',
+    'You receive this because you subscribed to the status alerts of ASPA Explorer. To stop:', stop, '', RTR_ABOUT,
+  ]);
+  assert.deepEqual([closes.hook.episode, closes.hook.since, closes.hook.page, closes.hook.anomalies.length], ['closes', '2026-12-20T11:43:02.807Z', 'https://aspa.ping6.it/now.html#rtr-w-20261220T1545Z-20261220T1640Z', 4]);
+  // a row that is not what it should be does not throw: the outbox would try it again and drop it
+  assert.equal(rtrMessage({ type: 'rtr' }, site).subject, 'ASPA Explorer: 0 anomalies in the RTR session with the validator');
+  assert.equal(rtrMessage({ type: 'rtr', events: [events[0]], closes: 'odd' }, site).hook.episode, null);
 });
 
 console.log(`${passed} tests passed`);

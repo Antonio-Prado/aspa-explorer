@@ -33,7 +33,7 @@ import { makePulse } from './pulse.mjs';
 import { TTL_DAYS } from './reports.mjs';
 import { dueInvalid, describeInvalid } from './invalid.mjs';
 import { watchStatus, describeStatusEvent, statusSubject } from './status.mjs';
-import { watchRtr, addAddresses, describeRtrEvents, rtrSubject, contactCaches, forContact, periodOf, describeContactEvents, contactSubject, CONTACT_A_DAY } from './rtr.mjs';
+import { watchRtr, addAddresses, contactCaches, forContact, periodOf, describeContactEvents, contactSubject, CONTACT_A_DAY, episode, rtrMessage } from './rtr.mjs';
 import { makeApi, httpHandler, STATUS } from './server.mjs';
 import { makeVerifier } from './verify.mjs';
 
@@ -115,7 +115,8 @@ const api = makeApi({
 
 // Sends one message that was queued (see outbox.mjs); it throws when the message did not go, and the outbox counts the failure and tries again later.
 // `job` is plain data: {type: 'change', event, relation} for a change of ASPAs, {type: 'message', ...} for a place of valley or an alert on invalid
-// announcements, {type: 'status', events} for the state of the service, {type: 'rtr', events} for the anomalies of the RTR session.
+// announcements, {type: 'status', events} for the state of the service, {type: 'rtr', events} for the anomalies of the RTR session
+// (with `opens` on the first message of an episode, `closes` and `since` on the one that ends it: episode() in rtr.mjs).
 const FOOTER_LEAKS = 'The places of valley are read once a day from the table dumps of collectors of RIPE RIS and RouteViews. A place is a candidate, not a verdict.';
 async function send(sub, job, row) {
   const event_id = `aspa-${row.id}`;                   // the same through every attempt: a receiver can drop the second copy of a message
@@ -142,18 +143,10 @@ async function send(sub, job, row) {
       }, { secret: sub.secret }));
     }
   } else if (job.type === 'rtr') {
-    const text = describeRtrEvents(job.events);
-    if (sub.kind === 'email') {
-      await mailTo(sub.target, rtrSubject(job.events), [
-        ...text, '',
-        `Details: ${SITE}/now.html#rtr-title`, '',
-        'You receive this because you subscribed to the status alerts of ASPA Explorer. To stop:',
-        unsubPage, '',
-        'An independent RTR client follows the validator of the site as a router would; its detector compares each sync with the ones before it. An anomaly is a sync out of the ordinary, not a verdict on the data.',
-      ].join('\n'), unsub);
-    } else {
-      ok(await hook(sub.target, { event_id, type: 'aspa.rtr', text: text.join(' '), time: new Date().toISOString(), anomalies: job.events.map((a) => ({ at: a.at, cache: a.cache || null, cache_id: a.cache_id || null, severity: a.severity, category: a.category, trigger: a.trigger, values: a.raw || {}, z: a.z || {} })), page: `${SITE}/now.html#rtr-title`, unsubscribe: unsub }, { secret: sub.secret }));
-    }
+    // the anomalies of a poll as they are, with a sentence on what follows when they open an episode; or the ones kept since then, cache by cache
+    const m = rtrMessage(job, SITE);
+    if (sub.kind === 'email') await mailTo(sub.target, m.subject, m.mail(unsubPage), unsub);
+    else ok(await hook(sub.target, { event_id, type: 'aspa.rtr', text: m.hook.text, time: new Date().toISOString(), episode: m.hook.episode, ...(m.hook.since ? { since: m.hook.since } : {}), anomalies: m.hook.anomalies, page: m.page, unsubscribe: unsub }, { secret: sub.secret }));
   } else if (job.type === 'rtr-contact' || job.type === 'rtr-welcome') {
     // to the people who run a cache that the site follows (notifier/contact.mjs): the anomalies of their cache, or the first message
     const welcome = job.type === 'rtr-welcome';
@@ -268,20 +261,25 @@ async function pollStatus() {
   return at;
 }
 
-// The RTR session with the validator (rtr.json, every five minutes): the subscriptions to the topic "status" get one message for the anomalies
-// that the monitor found since the previous poll. The first poll only takes note of the anomalies already in the file.
+// The RTR session with the validator (rtr.json, every five minutes): the subscriptions to the topic "status" are told by episode
+// (episode() in rtr.mjs): the first anomaly at once, the ones that follow in one message when the episode is over, the faults of a
+// session as they are found. The first poll only takes note of the anomalies already in the file. The contact of a cache gets the
+// anomalies of that cache poll by poll, as before.
 async function pollRtr() {
+  const now = Date.now();               // the time of the poll for the episode: taken before the file is read and the names are looked up
   const r = await fetch(RTR_FILE, { headers: { Accept: 'application/json', 'User-Agent': 'aspa-explorer-notifier' } });
   if (!r.ok) throw new Error(`rtr: HTTP ${r.status}`);
   const doc = await r.json();
   const at = Date.parse(doc && doc.generated);
   const out = watchRtr(doc, store.getState('rtr'));
-  if (!out.events.length) { store.setState('rtr', out.saved); return at; }
-  log(`${out.events.length} anomal${out.events.length === 1 ? 'y' : 'ies'} in the RTR session`);
+  if (out.events.length) log(`${out.events.length} anomal${out.events.length === 1 ? 'y' : 'ies'} in the RTR session`);
   // the message names the machine of each cache by its IP address: a cache that the monitor dials by name is looked up now
-  const events = await addAddresses(out.events);
+  const events = out.events.length ? await addAddresses(out.events) : [];
+  // the episode is kept with the anomalies it holds, next to the state of the anomalies: a restart loses neither
+  const ep = episode(store.getState('rtr-episode'), events, now);
+  for (const m of ep.send) if (m.closes) log(`the episode of RTR anomalies is over (${m.closes}): ${m.events.length} kept, sent in one message`);
   store.transaction(() => {
-    for (const sub of store.allActive().filter((s) => s.asn === STATUS)) outbox.enqueue(sub.id, { type: 'rtr', events });
+    for (const m of ep.send) for (const sub of store.allActive().filter((s) => s.asn === STATUS)) outbox.enqueue(sub.id, { type: 'rtr', ...m });
     // the contact of a cache that somebody else runs: the anomalies of that cache only, a few messages a day at most
     for (const sub of store.allActive()) {
       const ids = contactCaches(sub.asn);
@@ -292,6 +290,7 @@ async function pollRtr() {
       outbox.enqueue(sub.id, { type: 'rtr-contact', events: mine, last: b === 'notice' });
     }
     store.setState('rtr', out.saved);
+    store.setState('rtr-episode', ep.saved);
   });
   return at;
 }

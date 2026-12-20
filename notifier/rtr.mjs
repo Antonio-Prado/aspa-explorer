@@ -2,6 +2,7 @@
 // scripts/build-rtr.mjs from the telemetry of RAVEN's `rtr monitor`: an independent RTR client that follows the cache as a router would,
 // with a detector that compares each sync with the ones before it). Each anomaly is announced once, to the subscribers of the status alerts
 // (the topic "status"); the first poll only takes note of what is already in the file. With several caches, each is watched on its own.
+// The operator is told by episode (episode(), below): the first anomaly at once, the ones that follow in one message.
 import { isIP } from 'node:net';
 import { lookup } from 'node:dns/promises';
 
@@ -170,32 +171,39 @@ export async function addAddresses(events, resolve = (h) => lookup(h, { all: tru
   });
 }
 
-// `named`, when given, holds the caches already named with their machine in the same message: the machine is said once for each cache.
-export const describeRtrEvent = (a, named = null) => {
-  const sev = a.severity === 'high' ? 'High' : a.severity === 'medium' ? 'Medium' : 'An';
+// What an anomaly is, in two parts: `core`, the fact with its numbers, and `tail`, the sentence that says what it means for a router
+// (empty for the kinds that need none). A message on its own has both; the message that closes an episode has the fact alone.
+function partsOf(a) {
   const what = WHAT[a.trigger] || a.trigger || 'something in the sync';
-  const raw = a.raw && a.trigger in a.raw ? ` (${value(a.trigger, a.raw[a.trigger])}` + (a.z && Number.isFinite(a.z[a.trigger]) ? `, ${a.z[a.trigger]} deviations from the usual)` : ')') : '';
-  const key = a.cache_id || a.cache;
-  const machine = named && named.has(key) ? '' : machineOf(a);
-  if (named && machine) named.add(key);
-  const where = a.cache ? ` on ${a.cache}${machine ? ` ${machine}` : ''}` : '';
-  if (a.trigger === 'serial_stale') return `${sev} anomaly${where} at ${utc(a.at)}: ${what}${a.since ? ` since ${utc(a.since)}` : ''}${a.hours ? ` (more than ${a.hours} hours)` : ''}. The validator behind it, or the node of it that answers this session, has stopped publishing or stalled: its routers keep old data without an alarm.`;
-  if (a.trigger === 'serial_advancing' || a.trigger === 'apart_over') return `${sev} anomaly${where} at ${utc(a.at)}: ${what}.`;
+  if (a.trigger === 'serial_stale') return { core: `${what}${a.since ? ` since ${utc(a.since)}` : ''}${a.hours ? ` (more than ${a.hours} hours)` : ''}`, tail: 'The validator behind it, or the node of it that answers this session, has stopped publishing or stalled: its routers keep old data without an alarm.' };
+  if (a.trigger === 'serial_advancing' || a.trigger === 'apart_over') return { core: what, tail: '' };
   if (a.trigger === 'apart') {
     const p = a.apart || {}, n = (v, unit) => `${Math.abs(v).toLocaleString('en-US')} ${unit}${Math.abs(v) === 1 ? '' : 's'} ${v < 0 ? 'fewer' : 'more'}`;
     const far = [(p.beyond || []).includes('vrp') ? n(p.vrp, 'VRP') : null, (p.beyond || []).includes('aspa') ? n(p.aspa, 'ASPA') : null].filter(Boolean).join(' and ');
-    return `${sev} anomaly${where} at ${utc(a.at)}: it holds ${far} than the median of the other ${p.others} caches followed, and has since ${utc(a.since)}. Its own syncs look ordinary: a set that is old, or filtered in another way, or a validator that is losing records a few at a time, shows only next to the others.`;
+    return { core: `it holds ${far} than the median of the other ${p.others} caches followed, and has since ${utc(a.since)}`, tail: 'Its own syncs look ordinary: a set that is old, or filtered in another way, or a validator that is losing records a few at a time, shows only next to the others.' };
   }
   if (a.trigger === 'protocol_error') {
     const n = (v, one, many) => `${v} ${v === 1 ? one : many}`;
     const parts = [a.repeated ? `${n(a.repeated, 'VRP', 'VRPs')} announced again while held` : null, a.unknown ? `${n(a.unknown, 'record', 'records')} withdrawn while not held` : null,
       a.unreadable ? `${n(a.unreadable, 'record', 'records')} that the monitor could not read` : null].filter(Boolean);
     const said = parts.length > 1 ? `, ${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts.length ? `, ${parts[0]}` : '';
-    return `${sev} anomaly${where} at ${utc(a.at)}: ${what}${said}. A router that applies such a delta as it comes can lose valid records, or drops the session (RFC 8210, errors ${a.unreadable ? '0, ' : ''}6 and 7).`;
+    return { core: `${what}${said}`, tail: `A router that applies such a delta as it comes can lose valid records, or drops the session (RFC 8210, errors ${a.unreadable ? '0, ' : ''}6 and 7).` };
   }
-  if (a.trigger === 'data_regressed') return `${sev} anomaly${where} at ${utc(a.at)}: ${what}. A router that follows it now holds an older set than before, as after a change of node behind an anycast address.`;
-  if (a.category === 'structural') return `${sev} anomaly${where} at ${utc(a.at)}: ${what}. The session itself misbehaved.`;
-  return `${sev} anomaly${where} at ${utc(a.at)}: ${what} was off the baseline${raw}. The sync was unlike the ones before it.`;
+  if (a.trigger === 'data_regressed') return { core: what, tail: 'A router that follows it now holds an older set than before, as after a change of node behind an anycast address.' };
+  if (a.category === 'structural') return { core: what, tail: 'The session itself misbehaved.' };
+  const raw = a.raw && a.trigger in a.raw ? ` (${value(a.trigger, a.raw[a.trigger])}` + (a.z && Number.isFinite(a.z[a.trigger]) ? `, ${a.z[a.trigger]} deviations from the usual)` : ')') : '';
+  return { core: `${what} was off the baseline${raw}`, tail: 'The sync was unlike the ones before it.' };
+}
+
+// `named`, when given, holds the caches already named with their machine in the same message: the machine is said once for each cache.
+export const describeRtrEvent = (a, named = null) => {
+  const sev = a.severity === 'high' ? 'High' : a.severity === 'medium' ? 'Medium' : 'An';
+  const key = a.cache_id || a.cache;
+  const machine = named && named.has(key) ? '' : machineOf(a);
+  if (named && machine) named.add(key);
+  const where = a.cache ? ` on ${a.cache}${machine ? ` ${machine}` : ''}` : '';
+  const { core, tail } = partsOf(a);
+  return `${sev} anomaly${where} at ${utc(a.at)}: ${core}.${tail ? ` ${tail}` : ''}`;
 };
 
 // the lines of a message for a set of events: at most MAX_LINES, then how many more
@@ -206,9 +214,87 @@ export const describeRtrEvents = (events) => {
   return lines;
 };
 
-export function rtrSubject(events) {
+// `more`: the message that closes an episode, with the anomalies that came after its first message
+export function rtrSubject(events, more = false) {
   const high = events.some((e) => e.severity === 'high');
-  return `ASPA Explorer: ${events.length === 1 ? 'an anomaly' : `${events.length} anomalies`} in the RTR session with the validator${high ? ' (high)' : ''}`;
+  const n = more ? (events.length === 1 ? 'one more anomaly' : `${events.length} more anomalies`) : (events.length === 1 ? 'an anomaly' : `${events.length} anomalies`);
+  return `ASPA Explorer: ${n} in the RTR session with the validator${high ? ' (high)' : ''}`;
+}
+
+// The operator of the site is told by episode. One fault upstream of the caches (a repository that some validators cannot refresh, a
+// trust anchor that falls) shows as anomalies on several caches for hours, each a message of its own when every poll sends what it
+// found: thirteen on 20 December 2026, for one such fault on five caches. So the first anomaly is sent at once and opens an episode;
+// the ones that follow are kept and come in one message when the episode is over, which is EPISODE_QUIET without a new anomaly, or
+// EPISODE_LONGEST from its first message at the latest. A fault of a session does not wait: it is sent as it is found (`urgent`).
+export const EPISODE_QUIET = 90 * 60e3;
+export const EPISODE_LONGEST = 6 * 3600e3;
+// what is kept: the syncs out of the ordinary (the statistical anomalies), the cache next to the others, and the two recoveries;
+// anything else is a fault of a session and is sent at once, also a kind that this file does not know yet
+const KEPT_STRUCTURAL = ['apart', 'apart_over', 'serial_advancing'];
+export const urgent = (e) => Boolean(e) && e.category !== 'statistical' && !KEPT_STRUCTURAL.includes(e.trigger);
+
+// saved: what this function returned the previous time (null: no episode is open). events: the anomalies of this poll, oldest first.
+// now: the time of the poll, in ms. Returns {send, saved}: `send` the messages to queue now, each {events} with `opens: true` for the
+// first message of an episode, or `closes` (why it is over: 'quiet' or 'longest') and `since` (the time of that first message) for the
+// one that ends it; `saved` the episode that is open after this poll, with the anomalies it keeps, or null.
+// The polls are a whole number of minutes apart, give or take the time that one takes: a time that ends exactly on a poll counts
+// as passed half a minute early, so that it does not wait for the next poll one time out of two.
+const GRACE = 30e3;
+const passed = (from, now, span) => now - from >= span - GRACE;
+export function episode(saved, events, now, { quiet = EPISODE_QUIET, longest = EPISODE_LONGEST } = {}) {
+  let ep = saved && Number.isFinite(saved.since) && Number.isFinite(saved.last) ? { since: saved.since, last: saved.last, held: Array.isArray(saved.held) ? [...saved.held] : [] } : null;
+  const send = [];
+  // quiet for long enough: the episode is over before the anomalies of this poll are looked at, so that after a pause of the service
+  // (or a poll that brings one exactly then) the new anomaly opens an episode of its own and is sent at once
+  if (ep && passed(ep.last, now, quiet)) {
+    if (ep.held.length) send.push({ events: ep.held, closes: 'quiet', since: ep.since });
+    ep = null;
+  }
+  if (events.length) {
+    if (!ep) {
+      send.push({ events, opens: true });
+      ep = { since: now, last: now, held: [] };
+    } else {
+      const first = events.filter(urgent);
+      if (first.length) send.push({ events: first });
+      ep.held.push(...events.filter((e) => !urgent(e)));
+      ep.last = now;
+    }
+  }
+  // still going after the longest time: what is kept is sent, with the anomalies of this poll
+  if (ep && passed(ep.since, now, longest)) {
+    if (ep.held.length) send.push({ events: ep.held, closes: 'longest', since: ep.since });
+    ep = null;
+  }
+  return { send, saved: ep };
+}
+
+const span = (ms) => (ms % 3600e3 === 0 ? `${ms / 3600e3} hour${ms === 3600e3 ? '' : 's'}` : `${Math.round(ms / 60e3)} minutes`);
+// the sentence under the first message of an episode
+export const episodeNote = (quiet = EPISODE_QUIET, longest = EPISODE_LONGEST) =>
+  `The anomalies that follow are kept and come in one message when the episode is over: after ${span(quiet)} without a new one, or ${span(longest)} from this message. A fault of a session (a reset, an error, records against the protocol, a serial that stops, a return to older data) is still sent at once.`;
+
+// The lines of the message that closes an episode: how many anomalies came after its first message and why they come now, then the
+// anomalies cache by cache (in the order in which the caches were first touched), each on one line: the time, how grave, the fact.
+export const DIGEST_PER_CACHE = 12;
+export function describeRtrDigest(events, { since, closes, quiet = EPISODE_QUIET, longest = EPISODE_LONGEST } = {}) {
+  const by = new Map();
+  for (const e of [...events].sort((x, y) => at(x) - at(y))) {
+    const key = e.cache_id || e.cache || '';
+    if (!by.has(key)) by.set(key, []);
+    by.get(key).push(e);
+  }
+  const n = events.length, caches = by.size;
+  const lines = [`${Number.isFinite(since) ? `Since the message of ${utc(since)}` : 'Since the first message of this episode'}: ${n === 1 ? 'one more anomaly' : `${n} more anomalies`} on ${caches === 1 ? 'one cache' : `${caches} caches`}. ${closes === 'longest'
+    ? `It is ${span(longest)} since that message: what was kept is sent now, and the next anomaly opens a new episode.`
+    : `No new one for ${span(quiet)}: the episode is taken as over.`}`];
+  for (const list of by.values()) {
+    const machine = machineOf(list.find((e) => machineOf(e)) || list[0]);
+    lines.push('', `${list[0].cache || 'The validator'}${machine ? ` ${machine}` : ''}, ${list.length === 1 ? 'one anomaly' : `${list.length} anomalies`}:`);
+    for (const e of list.slice(0, DIGEST_PER_CACHE)) lines.push(`- ${utc(e.at)}${e.severity === 'high' ? ', high' : e.severity === 'medium' ? ', medium' : ''}: ${partsOf(e).core}.`);
+    if (list.length > DIGEST_PER_CACHE) lines.push(`- and ${list.length - DIGEST_PER_CACHE} more, on the Right now page.`);
+  }
+  return lines;
 }
 
 // The people who run a cache that the site follows are told of the anomalies of their own cache, when they asked for it: a subscription
@@ -238,6 +324,27 @@ export function forContact(events, ids, doc, windowMs = 20 * 60e3) {
     others: others.length,
     also: others.filter((c) => ((c.anomalies && c.anomalies.list) || []).some((a) => Math.abs(at(a) - at(e)) <= windowMs && worthTelling(a, Array.isArray(c.alerts_muted) ? c.alerts_muted : []))).map((c) => c.name || c.id),
   }));
+}
+
+// The message to the operator of the site for a job of the outbox ({events}, with `opens`, or `closes` and `since`: episode()), in
+// one place for the service, the tests and a preview: the subject, the lines, the page that shows the anomalies, the text of a mail
+// (given the address of the page that stops the alerts) and what a webhook gets besides its envelope. A job without `opens` and
+// `closes` is a fault sent at once during an episode, or a row queued by a version that sent the anomalies of every poll.
+export const RTR_ABOUT = 'An independent RTR client follows the validator of the site as a router would; its detector compares each sync with the ones before it. An anomaly is a sync out of the ordinary, not a verdict on the data.';
+export function rtrMessage(job, site) {
+  const events = Array.isArray(job.events) ? job.events : [];
+  const closes = job.closes === 'quiet' || job.closes === 'longest' ? job.closes : null;
+  const lines = closes ? describeRtrDigest(events, { since: job.since, closes }) : [...describeRtrEvents(events), ...(job.opens ? ['', episodeNote()] : [])];
+  const page = `${site}/now.html#${closes ? periodOf(events) : 'rtr-title'}`;
+  return {
+    subject: rtrSubject(events, Boolean(closes)), lines, page,
+    mail: (stopPage) => [...lines, '', `Details: ${page}`, '', 'You receive this because you subscribed to the status alerts of ASPA Explorer. To stop:', stopPage, '', RTR_ABOUT].join('\n'),
+    hook: {
+      text: lines.filter(Boolean).join(' '), episode: job.opens ? 'opens' : closes ? 'closes' : null, ...(closes && Number.isFinite(job.since) ? { since: new Date(job.since).toISOString() } : {}),
+      anomalies: events.map((a) => ({ at: a.at, cache: a.cache || null, cache_id: a.cache_id || null, severity: a.severity, category: a.category, trigger: a.trigger, values: a.raw || {}, z: a.z || {} })),
+      page,
+    },
+  };
 }
 
 // the address of the period around the events on the Right now page: a quarter of an hour before the first, half an hour after the last

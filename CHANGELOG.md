@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 Each version is a tag, and its release, with these notes, is on [GitHub](https://github.com/Antonio-Prado/aspa-explorer/releases).
 A few numbers were deployed and folded into the next release without a tag of their own (1.13.0, 1.14.0, 1.16.0, 1.17.0, 1.18.3, 1.20.1, 1.20.2, 1.39.3, 1.43.9, whose changes are in 1.43.10, 1.58.0, whose changes are in 1.58.1, and 1.95.0, corrected by 1.95.1 the same hour), and 1.23.2 was not used.
 
+## [1.119.7] - 2026-12-20
+
+### Changed
+
+- The operator of the site is told of the anomalies of the RTR sessions by episode, not poll by poll. The first anomaly is sent at once; the ones that follow are kept and come in one message, cache by cache and one line each, when 90 minutes have passed without a new one, or six hours after the first message. A fault of a session (a reset, an error, records against the protocol, a serial that stops, a return to older data) is still sent as it is found. On 20 December 2026 five of the fourteen caches followed lost up to 3,600 VRPs, a few hundred at a time over four and a half hours, and took them back at once: every poll that found an anomaly sent a message, thirteen in all, where by episode they are two. The open episode and what it keeps are in the database of the notifier, so a restart loses nothing. A webhook on the topic `status` gets the field `episode` (`opens`, `closes` or `null`) and, on the message that closes an episode, `since`. The contacts of the caches get the anomalies of their own cache as before.
+
 ## [1.119.6] - 2026-12-19
 
 ### Changed
