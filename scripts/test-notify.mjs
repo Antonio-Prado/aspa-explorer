@@ -12,7 +12,7 @@ import { sign, verify, relaxBody } from '../notifier/dkim.mjs';
 import { compose, serialize, sendmail, EMAIL_RE, mailDomainOk } from '../notifier/mail.mjs';
 import { openStore } from '../notifier/store.mjs';
 import { makeApi, httpHandler, parseAsn, limiter, clientKey } from '../notifier/server.mjs';
-import { dueInvalid, describeInvalid, COOLDOWN } from '../notifier/invalid.mjs';
+import { dueInvalid, describeInvalid, explainInvalid, COOLDOWN } from '../notifier/invalid.mjs';
 import { checkReport, shell, headTags, newId, ID_RE, LIMITS, legacyIdOk, LEGACY_ID_UNTIL } from '../notifier/reports.mjs';
 import { watchStatus, describeStatusEvent, statusSubject, MONITOR } from '../notifier/status.mjs';
 import { makeVerifier, MAX_PATH, MAX_TEXT } from '../notifier/verify.mjs';
@@ -782,6 +782,37 @@ await test('invalid alerts: the words', () => {
   assert.match(t, /^AS100 was the origin of 30 announcements that the ASPAs prove invalid \(10% of its 300\)/);
   assert.match(t, /192\.0\.2\.0\/24 \(20\), 198\.51\.100\.0\/24 \(10\)/);
   assert.match(describeInvalid({ asn: 'AS1', invalid: 5, announcements: 0, prefixes: [], from: 'a', to: 'b' }), /^AS1 was the origin of 5 announcements that the ASPAs prove invalid, seen/);
+});
+
+const hop = (customer, next, ...providers) => ({ customer, next, providers });
+await test('invalid alerts: the mail says which hops the ASPAs exclude, shows the path and what the subscriber can look at', () => {
+  const doc = lastDoc();
+  doc.origins.AS100.breaks = [
+    { invalid: 18, paths: 3, hops: [hop('AS100', 'AS60', 'AS10', 'AS20'), hop('AS30', 'AS70', 'AS40')], path: '50 30 70 60 100', path_invalid: 12 },
+    { invalid: 7, paths: 1, hops: [hop('AS10', 'AS61', 'AS1', 'AS2', 'AS3', 'AS4', 'AS5', 'AS6', 'AS7', 'AS8'), hop('AS31', 'AS61', 'AS0')], path: '31 61 10 100', path_invalid: 1 },
+  ];
+  const [e] = dueInvalid(doc, [isub(1, 'AS100', 10)], {}, 1).events;
+  const lines = explainInvalid(e, 'https://aspa.example'), t = lines.join('\n');
+  assert.equal(lines[0], describeInvalid(e));
+  assert.match(t, /18 of the 30:\n- AS100 passed the route to AS60: the ASPA of AS100 lists AS10 and AS20, not AS60\.\n- AS30 received it from AS70: the ASPA of AS30 lists AS40, not AS70\./);
+  assert.match(t, /\(12 announcements; the origin is the last AS\):\n {2}50 30 70 60 100\n {2}https:\/\/aspa\.example\/network\.html#path=50\+30\+70\+60\+100&from=down/);
+  assert.match(t, /lists AS1, AS2, AS3, AS4, AS5, AS6 and 2 more, not AS61\./);
+  assert.match(t, /the ASPA of AS31 lists no provider\./);
+  assert.match(t, /\(1 announcement; /);
+  assert.match(t, /The other 5 break at other hops\./);
+  assert.match(t, /Your ASPA does not list AS60\. If it is a provider of yours/);          // AS61 is a hop of another network
+  assert.ok(/^[\x20-\x7e\n]*$/.test(t));                                                   // the mail is plain ASCII
+});
+
+await test('invalid alerts: the mail when all break at the same hops, when no hop is of the subscriber, and when the file has no hops', () => {
+  const e = { asn: 'AS100', invalid: 20, announcements: 58, prefixes: [], from: 'a', to: 'b', breaks: [{ invalid: 20, paths: 1, hops: [hop('AS10', 'AS60', 'AS1'), hop('AS30', 'AS70', 'AS40')], path: '30 70 60 10 100', path_invalid: 20 }] };
+  const t = explainInvalid(e, 'https://aspa.example').join('\n');
+  assert.match(t, /\nAll 20:\n/);
+  assert.doesNotMatch(t, /break at other hops|Your ASPA does not list/);
+  assert.match(t, /None of these hops is about your ASPA\./);
+  const [plain] = dueInvalid(lastDoc(), [isub(1, 'AS100', 10)], {}, 1).events;
+  assert.deepEqual(plain.breaks, []);
+  assert.deepEqual(explainInvalid(plain, 'https://aspa.example'), [describeInvalid(plain)]);
 });
 
 await test('API: the threshold is kept only as a whole number in range, for an AS', async () => {

@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "ASPA Explorer API",
-    "version": "1.120.0",
+    "version": "1.121.0",
     "description": "ASPA objects validated by Routinator at rpki.ping6.it, their history and quality, for any AS. Open data, read-only, no key. Best effort, with no guarantee of any kind: the data can be late, incomplete or wrong, and whoever uses it is expected to check it on their own.",
     "contact": {
       "email": "antonio.prado@dei.unipd.it"
@@ -3677,6 +3677,55 @@
                                 },
                                 "invalid": {
                                   "type": "integer"
+                                }
+                              }
+                            }
+                          },
+                          "breaks": {
+                            "type": "array",
+                            "description": "Why the paths are invalid, for the busiest origins: the pairs of hops that the ASPAs exclude, at most three, the ones with most announcements first",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "invalid": {
+                                  "type": "integer",
+                                  "description": "The invalid announcements whose path breaks at these two hops"
+                                },
+                                "paths": {
+                                  "type": "integer",
+                                  "description": "The distinct paths among them"
+                                },
+                                "hops": {
+                                  "type": "array",
+                                  "description": "Two hops: the first excluded one from the origin up, and the first one from the side of the collector",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "customer": {
+                                        "type": "string",
+                                        "description": "The AS whose ASPA excludes the hop"
+                                      },
+                                      "next": {
+                                        "type": "string",
+                                        "description": "The AS next to it in the path, which its ASPA does not list"
+                                      },
+                                      "providers": {
+                                        "type": "array",
+                                        "description": "The providers that the ASPA lists",
+                                        "items": {
+                                          "type": "string"
+                                        }
+                                      }
+                                    }
+                                  }
+                                },
+                                "path": {
+                                  "type": "string",
+                                  "description": "The path seen most, the origin last, without prepending"
+                                },
+                                "path_invalid": {
+                                  "type": "integer",
+                                  "description": "The announcements with that path"
                                 }
                               }
                             }

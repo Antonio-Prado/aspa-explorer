@@ -23,16 +23,16 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/style.css?v=1.120.0">
-<script src="/status-checks.js?v=1.120.0" defer></script>
-<script src="/asnames.js?v=1.120.0" defer></script>
-<script src="/footer.js?v=1.120.0" defer></script>
+<link rel="stylesheet" href="/style.css?v=1.121.0">
+<script src="/status-checks.js?v=1.121.0" defer></script>
+<script src="/asnames.js?v=1.121.0" defer></script>
+<script src="/footer.js?v=1.121.0" defer></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to main content</a>
 <header class="wrap masthead">
   <div class="top">
-    <p class="back"><a class="brandlink" href="/" title="Back to ASPA Explorer"><img class="brand" src="/img/logo-mark.svg?v=1.120.0" alt="" width="40" height="40"><span>ASPA Explorer</span></a></p>
+    <p class="back"><a class="brandlink" href="/" title="Back to ASPA Explorer"><img class="brand" src="/img/logo-mark.svg?v=1.121.0" alt="" width="40" height="40"><span>ASPA Explorer</span></a></p>
     <nav class="topnav" aria-label="Main"><a class="sect a-look" href="/network.html">Look up</a><a class="sect a-adopt" href="/statistics.html">Adoption</a><a class="sect a-now" href="/now.html">Right now</a><a class="sect a-inc" href="/incidents.html">Incidents</a><a class="minor" href="/guide.html" aria-current="page">Guide</a><a class="minor" href="/examples.html">Examples</a><a class="minor" href="/api.html">API</a><a class="minor" href="/status.html">Status</a></nav>
   </div>
   <h1>Guide</h1>
@@ -193,7 +193,7 @@
     <h2 id="notify">Notifications by e-mail and webhook</h2>
     <p>Under each result, <em>Get notified by e-mail or webhook</em> subscribes you to one AS. You receive a message when its own ASPA appears, changes or disappears, and when another ASPA adds or drops it as a provider (the same events as its <a href="#share">feed</a>). The validator is checked every ten minutes, and a change is announced only when two checks in a row show it, so that a repository that is unreachable for a moment does not cause a false alarm.</p>
     <p>A box under the form asks, as an extra, for the <strong>places of valley</strong> that involve the AS: once a day, when a new one appears (the AS inside a valley, or its ASPA that seems to miss a provider), you get one message each. The places that exist when you subscribe are not announced, only the new ones. The box is chosen when you subscribe; to change it, stop and subscribe again. A webhook receives these as <code>aspa.leak</code> (see the <a href="/api.html#subscriptions">API page</a>).</p>
-    <p>A second extra, <em>Also tell me when AS… is the origin of N invalid announcements in ten minutes</em>, watches the routes as they happen: every ten minutes the server listens to the stream of RIPE RIS Live, from all its collectors, for about nine minutes, checks each announcement with the ASPAs (the same downstream procedure as the rest of the site) and counts, for each origin AS, the ones that are invalid. When the AS of your subscription reaches the threshold you chose (5, 10, 50, 100, 500 or 1000), you get one message with the count, its share and the prefixes with most, and then no other for six hours, however long it lasts. The first message comes within about twenty minutes of the start of the problem: the stream is read in runs of ten minutes, and the service looks at the result of each run every ten minutes. A webhook receives it as <code>aspa.invalid</code>. Like the places of valley, it is a lead: an invalid announcement is a valley in the path, which is a leak, a forged path, or an ASPA that misses a provider.</p>
+    <p>A second extra, <em>Also tell me when AS… is the origin of N invalid announcements in ten minutes</em>, watches the routes as they happen: every ten minutes the server listens to the stream of RIPE RIS Live, from all its collectors, for about nine minutes, checks each announcement with the ASPAs (the same downstream procedure as the rest of the site) and counts, for each origin AS, the ones that are invalid. When the AS of your subscription reaches the threshold you chose (5, 10, 50, 100, 500 or 1000), you get one message with the count, its share, the prefixes with most, the hops of the path that the ASPAs exclude and the path seen most, with a link that checks it hop by hop, and then no other for six hours, however long it lasts. The count is of announcements, not of routes: a route that is withdrawn and announced again counts every time. The first message comes within about twenty minutes of the start of the problem: the stream is read in runs of ten minutes, and the service looks at the result of each run every ten minutes. A webhook receives it as <code>aspa.invalid</code>. Like the places of valley, it is a lead: an invalid announcement is a valley in the path, which is a leak, a forged path, or an ASPA that misses a provider.</p>
     <p>The <strong>state of the service</strong> is not something to subscribe to: the <a href="/status.html">Status page</a> and the dot in the menu show it to everybody, as the <em>RTR caches</em> tab shows the anomalies of the RTR sessions. The messages about them (a part that becomes late or down, a sync out of the ordinary) go to whoever runs the site.</p>
     <h3>E-mail</h3>
     <p>Type your address. A message with a link comes to it; nothing is sent until you open the link and press the button. One network can ask for at most three such messages to the same address a day, so that nobody can fill a mailbox with them, and an address whose domain has no mail server on the public Internet is refused. A subscription gets at most 24 messages about changes in 24 hours: the next one says so, and the page and the feed of the AS keep every change. Every notification has a link to stop, and a <code>List-Unsubscribe</code> header that mail programs show as an unsubscribe button. The messages come from <code>notifications@aspa.ping6.it</code>, are signed with DKIM and are plain text. If they land in the spam folder, mark them as not spam.</p>

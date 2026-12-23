@@ -24,7 +24,9 @@ const RIS_LIVE = `wss://ris-live.ripe.net/v1/ws/?client=${UA}`;
 export const KEEP_DAYS = 14;
 export const LAST_MIN = 5;          // an origin is in invalid-last.json when it had at least this many invalid announcements in the run
 export const LAST_TOP = 5000;       // every origin that reached the threshold must be in the file, also in a large incident: this is a limit of size, and `omitted` says when it cut
-export const LAST_DETAIL = 300;     // the busiest origins get their prefixes, the others only the counts
+export const LAST_DETAIL = 300;     // the busiest origins get their prefixes and the hops where their paths break, the others only the counts
+export const LAST_BREAKS = 3;       // the pairs of hops kept for an origin, the ones with most announcements
+export const MAX_RUN_PATHS = 200000;   // the distinct invalid paths kept in a run: the announcements on the ones beyond it are counted, with no hops
 const VERDICT = ['valid', 'unknown', 'invalid'];
 
 // The announcements of one RIS Live message: [{prefix, path (origin first, no prepending), peer}]; paths with an AS_SET
@@ -69,9 +71,42 @@ export function count(day, ms, origin, prefix, verdict) {
   }
 }
 
+// Why a path is invalid: the first hop, from the origin up, that the ASPA of the AS below excludes, and the first one, from the collector's
+// side, that the ASPA of the AS that received the route excludes: the path stops climbing at the first and does not go down yet at the second.
+// path: origin first, as classify() takes it. Returns [[customer, next], [customer, next]], or null for a path that is not invalid.
+export function breaksOf(aspas, path) {
+  if (classify(aspas, path) !== 2) return null;
+  const excluded = (customer, next) => { const s = aspas.get(customer); return !!s && !s.has(next); };
+  const last = path.length - 1;
+  let i = 0; while (!excluded(path[i], path[i + 1])) i++;
+  let j = last; while (!excluded(path[j], path[j - 1])) j--;
+  return [[path[i], path[i + 1]], [path[j], path[j - 1]]];
+}
+
+// The invalid paths of an origin ([path with the origin first, announcements]) by the two hops where they break, the busiest first:
+// the ASPAs that exclude the hops, and the path seen most as a router prints it (collector's side first, origin last).
+function groupBreaks(aspas, paths) {
+  const groups = new Map();
+  for (const [path, n] of paths) {
+    const hops = breaksOf(aspas, path);
+    if (!hops) continue;
+    const k = hops.join('|');
+    const g = groups.get(k) || { invalid: 0, paths: 0, hops, path: null, most: 0 };
+    g.invalid += n; g.paths++;
+    if (n > g.most) { g.most = n; g.path = path; }
+    groups.set(k, g);
+  }
+  return [...groups.values()].sort((a, b) => b.invalid - a.invalid).slice(0, LAST_BREAKS).map((g) => ({
+    invalid: g.invalid, paths: g.paths,
+    hops: g.hops.map(([customer, next]) => ({ customer: `AS${customer}`, next: `AS${next}`, providers: [...aspas.get(customer)].sort((a, b) => a - b).map((n) => `AS${n}`) })),
+    path: [...g.path].reverse().join(' '), path_invalid: g.most,
+  }));
+}
+
 // What one run saw, by origin: the file that the notifier reads (invalid-last.json) to tell the subscribers who asked for a threshold.
-// run: {origins: Map origin -> [announcements, invalid], prefixes: Map 'prefix|origin' -> invalid}; only the origins with at least `min` invalid
-// announcements are listed, the busiest `top`, each with its busiest prefixes.
+// run: {origins: Map origin -> [announcements, invalid], prefixes: Map 'prefix|origin' -> invalid, paths: Map 'path, origin first' -> invalid,
+// aspas: the ASPAs that judged them}; only the origins with at least `min` invalid announcements are listed, the busiest `top`, each with its
+// busiest prefixes and, when the run has the paths, the hops where they break.
 // `collected` says how the run went (see collection()): no origin in the file means "no invalid announcements" only when collected.ok is true.
 export function buildLast(run, from, to, now = Date.now(), min = LAST_MIN, top = LAST_TOP, collected = null, detail = LAST_DETAIL) {
   const byOrigin = new Map();
@@ -80,10 +115,16 @@ export function buildLast(run, from, to, now = Date.now(), min = LAST_MIN, top =
     if (!byOrigin.has(origin)) byOrigin.set(origin, []);
     byOrigin.get(origin).push({ prefix: k.slice(0, at), invalid: n });
   }
+  const pathsOf = new Map();
+  for (const [k, n] of run.paths || []) {
+    const path = k.split(' ').map(Number);
+    if (!pathsOf.has(path[0])) pathsOf.set(path[0], []);
+    pathsOf.get(path[0]).push([path, n]);
+  }
   const origins = {};
   const all = [...run.origins].filter(([, [, inv]]) => inv >= min).sort((a, b) => b[1][1] - a[1][1]);
   const list = all.slice(0, top);
-  list.forEach(([as, [ann, inv]], i) => { origins[`AS${as}`] = { invalid: inv, announcements: ann, prefixes: i < detail ? (byOrigin.get(String(as)) || []).sort((x, y) => y.invalid - x.invalid).slice(0, 5) : [] }; });
+  list.forEach(([as, [ann, inv]], i) => { origins[`AS${as}`] = { invalid: inv, announcements: ann, prefixes: i < detail ? (byOrigin.get(String(as)) || []).sort((x, y) => y.invalid - x.invalid).slice(0, 5) : [], ...(i < detail && pathsOf.has(Number(as)) ? { breaks: groupBreaks(run.aspas, pathsOf.get(Number(as))) } : {}) }; });
   return { generated: new Date(now).toISOString().replace(/\.\d+Z$/, 'Z'), from: new Date(from).toISOString().replace(/\.\d+Z$/, 'Z'), to: new Date(to).toISOString().replace(/\.\d+Z$/, 'Z'), min, omitted: all.length - list.length, ...(collected ? { collected } : {}), origins };
 }
 
@@ -182,7 +223,7 @@ async function main() {
   const started = Date.now();
   dayAt(started);
 
-  const run = { origins: new Map(), prefixes: new Map() };       // this run only, for invalid-last.json
+  const run = { origins: new Map(), prefixes: new Map(), paths: new Map(), aspas };       // this run only, for invalid-last.json
   const stat = { connections: 0, messages: 0, announcements: 0, up: [], error: null, requested: 0, acked: 0, errors: 0, collectors: new Set(), lastMsg: 0 };
   let upSince = null;
   const closeUp = () => { if (upSince !== null) { stat.up.push([upSince, Date.now()]); upSince = null; } };
@@ -204,7 +245,11 @@ async function main() {
       const o = run.origins.get(a.path[0]) || [0, 0];
       o[0]++; if (k === 2) o[1]++;
       run.origins.set(a.path[0], o);
-      if (k === 2) { const pk = `${a.prefix}|${a.path[0]}`; run.prefixes.set(pk, (run.prefixes.get(pk) || 0) + 1); }
+      if (k === 2) {
+        const pk = `${a.prefix}|${a.path[0]}`; run.prefixes.set(pk, (run.prefixes.get(pk) || 0) + 1);
+        const path = a.path.join(' ');
+        if (run.paths.has(path) || run.paths.size < MAX_RUN_PATHS) run.paths.set(path, (run.paths.get(path) || 0) + 1);
+      }
     }
   };
 

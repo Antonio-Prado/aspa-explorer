@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 Each version is a tag, and its release, with these notes, is on [GitHub](https://github.com/Antonio-Prado/aspa-explorer/releases).
 A few numbers were deployed and folded into the next release without a tag of their own (1.13.0, 1.14.0, 1.16.0, 1.17.0, 1.18.3, 1.20.1, 1.20.2, 1.39.3, 1.43.9, whose changes are in 1.43.10, 1.58.0, whose changes are in 1.58.1, and 1.95.0, corrected by 1.95.1 the same hour), and 1.23.2 was not used.
 
+## [1.121.0] - 2026-12-23
+
+### Changed
+
+- The alert on the invalid announcements of an AS says why they are invalid. The mail names the two hops of the path that the ASPAs exclude, with what each of those ASPAs lists, shows the path seen most with a link that checks it hop by hop, and says what the subscriber can look at: whether the hop is about their own ASPA or about the ones of other networks. It also says that it counts announcements and not routes. Until now it had only the count and the prefixes, and the reader could not tell a missing provider of their own from a problem elsewhere. The webhook `aspa.invalid` and `/api/v1/invalid-last.json` have the same in the new field `breaks`; nothing else in them changes.
+
 ## [1.120.0] - 2026-12-23
 
 ### Changed

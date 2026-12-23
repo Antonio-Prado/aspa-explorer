@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { announcementsOf, blankDay, count, buildReport, dayOf, buildLast, collection, makeDays, MAX_DAY_PREFIXES } from './watch-invalid.mjs';
+import { announcementsOf, blankDay, count, buildReport, dayOf, buildLast, breaksOf, collection, makeDays, MAX_DAY_PREFIXES, LAST_BREAKS } from './watch-invalid.mjs';
 
 let passed = 0;
 const test = (name, fn) => { fn(); passed++; console.log('ok  ', name); };
@@ -86,6 +86,32 @@ test('what one run saw: only the origins with enough invalid announcements, the 
   assert.equal(d.to, '2026-10-18T12:00:00Z');
   assert.equal(d.min, 5);
   assert.deepEqual(Object.keys(buildLast(run, t, t, t, 5, 1).origins), ['AS300']);   // only the busiest `top`
+});
+
+// the ASPAs of the paths below: AS100 is a customer of 10 and 20, AS30 of 40 only, AS50 of 30; the others have none
+const aspas = new Map([[100, new Set([20, 10])], [30, new Set([40])], [50, new Set([30])]]);
+
+test('the two hops where an invalid path breaks: the first from the origin, and the first from the side of the collector', () => {
+  assert.deepEqual(breaksOf(aspas, [100, 60, 70, 80, 30]), [[100, 60], [30, 80]]);
+  assert.deepEqual(breaksOf(aspas, [100, 60, 70, 80, 30, 50]), [[100, 60], [30, 80]]);     // 50 lists 30: that hop goes down
+  assert.deepEqual(breaksOf(aspas, [100, 60, 30]), [[100, 60], [30, 60]]);                 // the two hops meet at AS60
+  assert.equal(breaksOf(aspas, [100, 60, 70]), null);                                      // unknown
+  assert.equal(breaksOf(aspas, [100, 10]), null);                                          // valid
+  assert.equal(breaksOf(aspas, [100]), null);
+});
+
+test('what one run saw: the invalid paths of an origin are grouped by the two hops where they break, with the ASPAs that exclude them', () => {
+  const run = { aspas, origins: new Map([[100, [40, 20]], [30, [9, 6]]]), prefixes: new Map([['192.0.2.0/24|100', 20]]), paths: new Map([['100 60 70 30 50', 12], ['100 60 70 30', 4], ['100 60 70 30 90', 3], ['100 61 30', 1]]) };
+  const d = buildLast(run, 0, 0, 0);
+  assert.deepEqual(d.origins.AS100.breaks, [
+    { invalid: 19, paths: 3, hops: [{ customer: 'AS100', next: 'AS60', providers: ['AS10', 'AS20'] }, { customer: 'AS30', next: 'AS70', providers: ['AS40'] }], path: '50 30 70 60 100', path_invalid: 12 },
+    { invalid: 1, paths: 1, hops: [{ customer: 'AS100', next: 'AS61', providers: ['AS10', 'AS20'] }, { customer: 'AS30', next: 'AS61', providers: ['AS40'] }], path: '30 61 100', path_invalid: 1 },
+  ]);
+  assert.equal('breaks' in d.origins.AS30, false);                                         // its paths are not in the run
+  assert.equal('breaks' in buildLast(run, 0, 0, 0, 5, 300, null, 0).origins.AS100, false);   // beyond `detail` only the counts
+  const many = { ...run, paths: new Map([61, 62, 63, 64, 65].map((n) => [`100 ${n} 30`, n])) };
+  assert.deepEqual(buildLast(many, 0, 0, 0).origins.AS100.breaks.map((b) => b.invalid), [65, 64, 63]);
+  assert.equal(LAST_BREAKS, 3);
 });
 
 test('a run that could not listen is told apart from a quiet one', () => {

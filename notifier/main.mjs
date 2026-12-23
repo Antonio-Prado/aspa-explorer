@@ -31,7 +31,7 @@ import { post } from './webhook.mjs';
 import { makeOutbox } from './outbox.mjs';
 import { makePulse } from './pulse.mjs';
 import { TTL_DAYS } from './reports.mjs';
-import { dueInvalid, describeInvalid } from './invalid.mjs';
+import { dueInvalid, describeInvalid, explainInvalid } from './invalid.mjs';
 import { watchStatus, describeStatusEvent, statusSubject } from './status.mjs';
 import { watchRtr, addAddresses, contactCaches, forContact, periodOf, describeContactEvents, contactSubject, CONTACT_A_DAY, episode, rtrMessage } from './rtr.mjs';
 import { makeApi, httpHandler, STATUS } from './server.mjs';
@@ -182,10 +182,10 @@ async function send(sub, job, row) {
       ok(await hook(sub.target, { event_id, type: 'aspa.status', text: text.join(' '), time: new Date().toISOString(), changes: job.events.map((e) => ({ part: e.id, name: e.name, from: e.from, to: e.to, at: new Date(e.at * 1000).toISOString() })), page: `${SITE}/status.html`, unsubscribe: unsub }, { secret: sub.secret }));
     }
   } else {
-    const { subject, line, type, extra, footer = FOOTER_LEAKS } = job;
+    const { subject, line, body = [line], type, extra, footer = FOOTER_LEAKS } = job;      // body: the lines of the mail, when it says more than the line
     if (sub.kind === 'email') {
       await mailTo(sub.target, subject, [
-        line, '',
+        ...body, '',
         `Page: ${SITE}/as/${sub.asn}`, '',
         'You receive this because you subscribed on ASPA Explorer. To stop:',
         unsubPage, '',
@@ -310,8 +310,8 @@ async function pollInvalid() {
   const out = dueInvalid(doc, subs, saved.alerts, Math.floor(Date.now() / 1000));
   if (out.events.length) log(`${out.events.length} alert(s) on invalid announcements`);
   store.transaction(() => {
-    for (const e of out.events) outbox.enqueue(e.sub.id, { subject: `Invalid announcements of ${e.asn}: ${e.invalid} in ten minutes`, line: describeInvalid(e), type: 'aspa.invalid',
-        extra: { invalid: { announcements: e.announcements, invalid: e.invalid, prefixes: e.prefixes, from: e.from, to: e.to } },
+    for (const e of out.events) outbox.enqueue(e.sub.id, { subject: `Invalid announcements of ${e.asn}: ${e.invalid} in ten minutes`, line: describeInvalid(e), body: explainInvalid(e, SITE), type: 'aspa.invalid',
+        extra: { invalid: { announcements: e.announcements, invalid: e.invalid, prefixes: e.prefixes, breaks: e.breaks, from: e.from, to: e.to } },
         footer: 'Read from the stream of RIPE RIS Live every ten minutes, and checked with the ASPAs of this site. You are told at most once every six hours.' });
     store.setState('invalid', { generated: doc.generated, alerts: out.alerts });
   });
