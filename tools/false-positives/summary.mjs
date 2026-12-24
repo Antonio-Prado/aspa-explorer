@@ -55,6 +55,18 @@ const doc = {
   corrections: { pairs: added.size, customers: customers.size },
   biggest_place: biggest ? { routes: biggest.routes, cls: biggest.cls, feeder_fix: Boolean(biggest.feeder_fix) } : null,
   feeder_fixes: { places: c1a.filter((r) => r.feeder_fix).length, routes: c1a.filter((r) => r.feeder_fix).reduce((s, r) => s + r.routes, 0), of_routes: c1a.reduce((s, r) => s + r.routes, 0) },
+  // the places whose ASPA was withdrawn by the AS where the descent stops, the feeder of a collector or an AS next to it: what is
+  // Invalid there is Invalid for all the routes that come through it, so a single network can hold most of the routes of a class.
+  // biggest_network: the one with the most routes, and how many of them have a private AS number in the path
+  withdrawn_down: (() => {
+    const isPrivate = (a) => (a >= 64512 && a <= 65534) || (a >= 4200000000 && a <= 4294967294);
+    const all = full.filter((r) => r.cls === '1b'), down = all.filter((r) => r.fix.withdrawn.includes(`AS${r.to}`)), by = new Map();
+    for (const r of down) {
+      const n = by.get(r.to) || by.set(r.to, { places: 0, routes: 0, private_routes: 0 }).get(r.to);
+      n.places++; n.routes += r.routes; if (r.between.some(isPrivate)) n.private_routes += r.routes;
+    }
+    return { places: down.length, routes: down.reduce((s, r) => s + r.routes, 0), of_routes: all.reduce((s, r) => s + r.routes, 0), biggest_network: [...by.values()].sort((a, b) => b.routes - a.routes)[0] || null };
+  })(),
   // the places that were already there on the first day of the period (how old they are is not known) and the ones that appeared later
   already: { places: full.filter((r) => r.left_cut).length, fixed: c1a.filter((r) => r.left_cut).length },
   appeared: { places: full.filter((r) => !r.left_cut).length, fixed: timed.length },

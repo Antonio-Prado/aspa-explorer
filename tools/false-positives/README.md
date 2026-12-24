@@ -9,7 +9,9 @@ The result is the page `/false-positives.html`, which reads `site/data/false-pos
    not have been there at 00:00. The paths are read as a router reads them (only prepending is dropped; before 1.120.0 the ASes
    of the exchange points were dropped too). The Invalid routes are grouped by place of valley, all of them, with up to eight
    paths each.
-   A dump is deleted once read (keep it between the two runs with `KEEP_DUMPS=1`).
+   A dump is deleted once read (keep it between the two runs with `KEEP_DUMPS=1`). The collectors can be read in two runs, on
+   two machines, and put together with `merge-places.mjs DIR_A DIR_B OUT_DIR`, once for each of the two states: the places are
+   those of one run over all of them (the 21 of RIPE RIS and the 29 of RouteViews of the page were read so).
 2. `robust.mjs DIR_BEFORE DIR_DAY OUT_DIR`: the places that are Invalid with both states. For a day of the RIPE NCC archive the
    two are a day apart, and a place that is there with one alone owes it to an ASPA that changed that very day.
 3. `classify.mjs OUT_DIR`: each place followed for 30 days in the states of the ASPAs, and sorted into the classes described

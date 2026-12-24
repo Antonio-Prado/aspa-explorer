@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-12T14:18:47Z",
+ "generated": "2026-12-24T12:02:55Z",
  "collectors": [
   "rrc00",
   "rrc01",
@@ -21,7 +21,36 @@
   "rrc23",
   "rrc24",
   "rrc25",
-  "rrc26"
+  "rrc26",
+  "amsix.ams",
+  "decix.fra",
+  "getafix.mnl",
+  "hkix.hkg",
+  "ixpn.los",
+  "kinx.icn",
+  "locix.fra",
+  "namex.fco",
+  "pit.scl",
+  "pitmx.qro",
+  "route-views.bknix",
+  "route-views.eqix",
+  "route-views.fortaleza",
+  "route-views.isc",
+  "route-views.kixp",
+  "route-views.linx",
+  "route-views.napafrica",
+  "route-views.ny",
+  "route-views.perth",
+  "route-views.sg",
+  "route-views.sydney",
+  "route-views.telxatl",
+  "route-views.uaeix",
+  "route-views.wide",
+  "route-views2",
+  "route-views2.saopaulo",
+  "route-views3",
+  "route-views4",
+  "route-views8"
  ],
  "period": {
   "from": "2026-09-01",
@@ -30,36 +59,36 @@
  },
  "window": 30,
  "history_to": "2026-11-29",
- "routes_read": 26205619407,
- "invalid_routes": 41607593,
- "places": 28048,
+ "routes_read": 49828476073,
+ "invalid_routes": 68174837,
+ "places": 35810,
  "classes": {
   "places": {
-   "2": 11665,
+   "2": 14378,
    "3": 0,
-   "4": 1282,
-   "5": 11852,
-   "1a": 2838,
-   "1b": 350,
-   "1c": 61
+   "4": 1631,
+   "5": 14959,
+   "1a": 4031,
+   "1b": 732,
+   "1c": 79
   },
   "routes": {
-   "2": 34641858,
+   "2": 46872030,
    "3": 0,
-   "4": 2041217,
-   "5": 4533812,
-   "1a": 370167,
-   "1b": 20419,
-   "1c": 120
+   "4": 3759298,
+   "5": 7579588,
+   "1a": 1204046,
+   "1b": 8759659,
+   "1c": 216
   }
  },
  "totals": {
-  "places": 28048,
-  "routes": 41607593
+  "places": 35810,
+  "routes": 68174837
  },
  "corrections": {
-  "pairs": 170,
-  "customers": 130
+  "pairs": 178,
+  "customers": 133
  },
  "biggest_place": {
   "routes": 6158707,
@@ -67,148 +96,158 @@
   "feeder_fix": false
  },
  "feeder_fixes": {
-  "places": 71,
-  "routes": 1337,
-  "of_routes": 370167
+  "places": 588,
+  "routes": 573904,
+  "of_routes": 1204046
+ },
+ "withdrawn_down": {
+  "places": 283,
+  "routes": 8727658,
+  "of_routes": 8759659,
+  "biggest_network": {
+   "places": 281,
+   "routes": 8727649,
+   "private_routes": 8723803
+  }
  },
  "already": {
-  "places": 9013,
-  "fixed": 585
+  "places": 11017,
+  "fixed": 706
  },
  "appeared": {
-  "places": 19035,
-  "fixed": 2253
+  "places": 24793,
+  "fixed": 3325
  },
  "fix": {
-  "places": 2838,
-  "timed": 2253,
-  "median": 4,
-  "q1": 1,
-  "q3": 11,
+  "places": 4031,
+  "timed": 3325,
+  "median": 3,
+  "q1": 2,
+  "q3": 8,
   "by_day": [
-   614,
-   252,
-   222,
-   143,
-   75,
-   35,
-   129,
-   168,
-   21,
-   7,
+   764,
+   310,
+   811,
+   169,
+   104,
    42,
-   23,
-   15,
-   44,
-   13,
-   13,
-   19,
-   67,
-   7,
-   33,
-   30,
-   47,
+   169,
+   224,
+   22,
+   11,
+   56,
    32,
-   29,
-   20,
-   13,
+   18,
+   50,
+   16,
+   17,
    26,
-   81,
-   21,
-   12
+   74,
+   9,
+   42,
+   32,
+   55,
+   35,
+   34,
+   24,
+   13,
+   32,
+   94,
+   26,
+   14
   ],
   "by_source": {
    "ripe": {
-    "places_seen": 12836,
-    "fixed": 1400,
-    "day1": 285
+    "places_seen": 16311,
+    "fixed": 1745,
+    "day1": 345
    },
    "aspa": {
-    "places_seen": 6199,
-    "fixed": 853,
-    "day1": 329
+    "places_seen": 8482,
+    "fixed": 1580,
+    "day1": 419
    }
   },
-  "up": 2763,
-  "down": 76
+  "up": 3439,
+  "down": 594
  },
  "evidence": [
   {
    "id": "all",
    "name": "All the places",
-   "places": 28048,
-   "fixed": 2838
+   "places": 35810,
+   "fixed": 4031
   },
   {
    "id": "caida_provider",
    "name": "CAIDA has the missing AS as a provider of the customer",
-   "places": 12181,
-   "fixed": 862
+   "places": 15437,
+   "fixed": 1123
   },
   {
    "id": "caida_none",
    "name": "CAIDA has a peer or a customer at both ends",
-   "places": 5025,
-   "fixed": 282
+   "places": 6163,
+   "fixed": 335
   },
   {
    "id": "irr_transit",
    "name": "The IRR says transit at one of the two ends",
-   "places": 6700,
-   "fixed": 853
+   "places": 8102,
+   "fixed": 1036
   },
   {
    "id": "route_server",
    "name": "The missing AS is in the list of exchange-point ASes (maybe a route server)",
-   "places": 918,
-   "fixed": 46
+   "places": 1120,
+   "fixed": 54
   },
   {
    "id": "short",
    "name": "Seen on one or two days",
-   "places": 5189,
-   "fixed": 1032
+   "places": 6516,
+   "fixed": 1269
   },
   {
    "id": "long",
    "name": "Seen on more than seven days",
-   "places": 17813,
-   "fixed": 879
+   "places": 22265,
+   "fixed": 1057
   },
   {
    "id": "many_feeders",
    "name": "Seen by three or more feeders on a day",
-   "places": 4540,
-   "fixed": 450
+   "places": 5375,
+   "fixed": 540
   },
   {
    "id": "one_feeder",
    "name": "Seen by a single feeder",
-   "places": 19964,
-   "fixed": 2056
+   "places": 26940,
+   "fixed": 3159
   },
   {
    "id": "new_aspa",
    "name": "The ASPA was at most seven days old",
-   "places": 3144,
-   "fixed": 544
+   "places": 3970,
+   "fixed": 692
   },
   {
    "id": "old_aspa",
    "name": "The ASPA was more than 90 days old",
-   "places": 17094,
-   "fixed": 1463
+   "places": 21786,
+   "fixed": 2199
   }
  ],
  "rules": {
   "probable_fp": {
-   "picks": 13822,
-   "fixed": 971,
-   "of_fixed": 971
+   "picks": 17166,
+   "fixed": 1172,
+   "of_fixed": 1172
   },
   "short_no_evidence": {
-   "picks": 2651,
-   "fixed": 515
+   "picks": 3323,
+   "fixed": 651
   }
  }
 }

@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 Each version is a tag, and its release, with these notes, is on [GitHub](https://github.com/Antonio-Prado/aspa-explorer/releases).
 A few numbers were deployed and folded into the next release without a tag of their own (1.13.0, 1.14.0, 1.16.0, 1.17.0, 1.18.3, 1.20.1, 1.20.2, 1.39.3, 1.43.9, whose changes are in 1.43.10, 1.58.0, whose changes are in 1.58.1, and 1.95.0, corrected by 1.95.1 the same hour), and 1.23.2 was not used.
 
+## [1.122.0] - 2026-12-24
+
+### Changed
+
+- *False positives* reads 50 collectors: the 29 of RouteViews are added to the 21 of RIPE RIS, for the same 58 days (1 September to 29 October 2026, without 16 October), with the same rules, ASPAs, CAIDA files and copies of the IRR. The operator fixed 4,031 of 35,810 places (11.3%), with 178 providers added by 133 networks, and the median time to the fix is 3 days; with RIPE RIS alone they were 2,838 of 28,048 (10.1%), 170 providers by 130 networks, and 4 days. The page says the figures of before, and cites RouteViews by its DOI.
+  - One network, whose routes reach a RouteViews collector, withdrew its own ASPA more than once and holds 99.6% of the routes of the class *An ASPA of the path withdrawn* (12.8% of all the Invalid routes), almost all of them with a private AS number next to it in the path: the note under the table says so when one network holds more than half of that class, from the new field `withdrawn_down` of `/data/false-positives.json`.
+  - `tools/false-positives/merge-places.mjs` puts together two runs over different collectors.
+
 ## [1.121.0] - 2026-12-23
 
 ### Changed
