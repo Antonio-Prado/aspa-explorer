@@ -1,8 +1,9 @@
 // Unit tests for the pure parts of site/asnames.js (no dependencies). Run with: node scripts/test-asnames.mjs
 import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
+import { reservedKind } from './build-resources.mjs';
 
-const { asnOf, asnAt, holderOf, nameIn, storedNames, nameText, tooltipText, place, flagSrc, countryIn } = createRequire(import.meta.url)('../site/asnames.js');
+const { asnOf, asnAt, holderOf, nameIn, storedNames, nameText, specialUse, tooltipText, place, flagSrc, countryIn } = createRequire(import.meta.url)('../site/asnames.js');
 
 let passed = 0;
 const test = (name, fn) => { fn(); passed++; console.log('ok  ', name); };
@@ -98,6 +99,20 @@ test('the name alone, for the tooltip of a chart that already says the number', 
   assert.equal(nameText('6453', 'AS6453 - TATA COMMUNICATIONS (AMERICA) INC'), 'TATA COMMUNICATIONS (AMERICA) INC');
   assert.equal(nameText('6939', 'HURRICANE - Hurricane Electric LLC'), 'HURRICANE - Hurricane Electric LLC');
   assert.equal(nameText('6939', ''), '');
+});
+
+test('a number that is assigned to no network: what it is, at the ends of each range, and nothing for the numbers around them', () => {
+  const kinds = [[/^AS_TRANS/, 23456], [/documentation/, 64496, 64511, 65536, 65551], [/private use/, 64512, 65534, 4200000000, 4200000178, 4294967294],
+    [/^reserved, the last/, 65535, 4294967295], [/^reserved by IANA$/, 65552, 131071]];
+  for (const [re, ...asns] of kinds) for (const n of asns) assert.match(specialUse(String(n)), re, String(n));
+  for (const n of [1, 112, 3333, 23455, 23457, 64495, 131072, 4199999999]) assert.equal(specialUse(String(n)), '', String(n));
+  assert.equal(tooltipText('4200000178', specialUse('4200000178')), 'AS4200000178: reserved for private use (RFC 6996)');
+});
+
+test('the special numbers are those of the resources page', () => {
+  for (const [from, to] of [[23450, 23460], [64490, 65560], [131060, 131080], [4199999990, 4200000010], [4294967290, 4294967295]]) {
+    for (let n = from; n <= to; n++) assert.equal(specialUse(String(n)) !== '', reservedKind(n) !== null, String(n));
+  }
 });
 
 test('the box goes under the element, aligned to its left edge', () => {

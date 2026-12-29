@@ -6,6 +6,8 @@
 // The box is the page's own, not the title attribute: the browser shows a title only after a second or more, and not
 // at all when it is set while the pointer is already resting. A name is asked once per visit, and only for the ASes
 // that are looked at. Suggested by Leo Vegoda of PeeringDB.
+// A number that is assigned to no network (private use, documentation, reserved) has no holder: the box says what it is, and
+// nothing is asked.
 (function (root) {
   const API = 'https://stat.ripe.net/data/as-overview/data.json?sourceapp=aspa-explorer&resource=AS';
   const SHOW_MS = 120;             // the pointer has to rest this long: moving across a table asks for nothing
@@ -62,6 +64,24 @@
     return String(holder || '').replace(new RegExp(`^AS${asn}(?![0-9])\\s*-?\\s*`, 'i'), '').trim();
   }
 
+  // What an AS number is when it is one that is assigned to nobody, from the IANA registries (special-purpose AS numbers, and the
+  // 32-bit AS numbers for 65552-131071), or '' for any other number. The same ranges as reservedKind in
+  // scripts/build-resources.mjs. AS0 never gets here.
+  const SPECIAL = [
+    [23456, 23456, 'AS_TRANS, stands for a 32-bit AS number where only 16 bits fit (RFC 6793)'],
+    [64496, 64511, 'reserved for documentation and sample code (RFC 5398)'],
+    [64512, 65534, 'reserved for private use (RFC 6996)'],
+    [65535, 65535, 'reserved, the last 16-bit AS number (RFC 7300)'],
+    [65536, 65551, 'reserved for documentation and sample code (RFC 5398)'],
+    [65552, 131071, 'reserved by IANA'],
+    [4200000000, 4294967294, 'reserved for private use (RFC 6996)'],
+    [4294967295, 4294967295, 'reserved, the last 32-bit AS number (RFC 7300)'],
+  ];
+  function specialUse(asn) {
+    const n = Number(asn), r = SPECIAL.find(([from, to]) => n >= from && n <= to);
+    return r ? r[2] : '';
+  }
+
   // The text of the tooltip, with the number said once.
   function tooltipText(asn, holder) {
     const name = nameText(asn, holder);
@@ -91,7 +111,7 @@
     return m && m[1] !== 'ZZ' ? m[1] : '';
   }
 
-  const api = { asnOf, asnAt, holderOf, nameIn, storedNames, nameText, tooltipText, place, flagSrc, countryIn };
+  const api = { asnOf, asnAt, holderOf, nameIn, storedNames, nameText, specialUse, tooltipText, place, flagSrc, countryIn };
   if (typeof module !== 'undefined' && module.exports) { module.exports = api; return; }
 
   const names = new Map();         // asn -> name, from an answer of RIPEstat ('' when the registry has none)
@@ -103,8 +123,11 @@
   // A request that failed (no network, an error of RIPEstat, its limit of requests) gives no name this time and is kept
   // for RETRY_MS, so that the pointer going over the AS again does not ask at once; then the AS is asked again.
   const RETRY_MS = 30000;
+  // what is known of an AS without asking: what a special number is, or the name that came before (undefined when none did)
+  const known = (asn) => specialUse(asn) || names.get(asn);
   function nameOf(asn) {
-    if (names.has(asn)) return Promise.resolve(names.get(asn));
+    const name = known(asn);
+    if (name !== undefined) return Promise.resolve(name);
     if (!asked.has(asn)) {
       asked.set(asn, fetch(API + asn, { headers: { Accept: 'application/json' } })
         .then((r) => r.json().then((j) => nameIn(r.ok, j), () => null))
@@ -187,7 +210,7 @@
 
   // For a page with a tooltip of its own (the charts of the statistics), which shows the name in it: the name when it
   // is known (undefined when it was not asked yet), and the promise of it.
-  root.AspaNames = { ...api, known: (asn) => names.get(asn), nameOf, flagEl, countryName, countryOf };
+  root.AspaNames = { ...api, known, nameOf, flagEl, countryName, countryOf };
 
   // The element that stands for an AS, and its number: a link to an AS (HTML or SVG) or an element with data-asn.
   // An element whose page set a title or a tooltip of its own (a title attribute, a <title> in SVG, data-own-tip)
@@ -277,13 +300,14 @@
       const text = tooltipText(t.asn, name);
       if (text) render(t, text, countries.get(t.asn)); else hide();
     };
-    if (!countries.has(t.asn)) {
+    const have = known(t.asn);
+    if (!countries.has(t.asn) && !specialUse(t.asn)) {
       countryOf(t.asn).then((cc) => {
         countries.set(t.asn, cc);
         if (current === t && cc && tip && !tip.hidden && names.get(t.asn)) paint(names.get(t.asn));
       });
     }
-    if (names.has(t.asn)) { paint(names.get(t.asn)); return; }
+    if (have !== undefined) { paint(have); return; }
     render(t, `AS${t.asn}: …`);
     nameOf(t.asn).then((name) => { if (current === t) paint(name); });
   }
@@ -292,9 +316,9 @@
     if (ev.pointerType === 'touch') return;                 // a tap opens the link: there is nothing to rest on
     const t = target(ev.target);
     if (current && t && t.e === current.e) return;          // moving inside the same element
-    clearTimeout(timer);
-    if (!t) { if (current) hide(); return; }
-    timer = setTimeout(() => show(t), t.text || !names.has(t.asn) ? SHOW_MS : 0);
+    hide();                                                 // now, not at the pointermove that follows: it would stop the timer below
+    if (!t) return;
+    timer = setTimeout(() => show(t), t.text || known(t.asn) === undefined ? SHOW_MS : 0);
   });
   // an AS number in plain text: asked where the pointer rests, and left when the pointer goes off the word
   document.addEventListener('pointermove', (ev) => {

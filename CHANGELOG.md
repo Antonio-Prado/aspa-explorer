@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 Each version is a tag, and its release, with these notes, is on [GitHub](https://github.com/Antonio-Prado/aspa-explorer/releases).
 A few numbers were deployed and folded into the next release without a tag of their own (1.13.0, 1.14.0, 1.16.0, 1.17.0, 1.18.3, 1.20.1, 1.20.2, 1.39.3, 1.43.9, whose changes are in 1.43.10, 1.58.0, whose changes are in 1.58.1, and 1.95.0, corrected by 1.95.1 the same hour), and 1.23.2 was not used.
 
+## [1.122.1] - 2026-12-29
+
+### Changed
+
+- The tooltip of an AS number says what the number is when it is assigned to no network: private use, documentation, AS_TRANS, or reserved, with the RFC (for instance *AS4200000178: reserved for private use (RFC 6996)*). Until now these numbers had no tooltip, because the registries have no name for them. Nothing is sent to RIPEstat for them.
+
+### Fixed
+
+- The tooltip of an AS shows also when the pointer jumps to its chip or link straight from an AS number written in the text next to it.
+
 ## [1.122.0] - 2026-12-24
 
 ### Changed
