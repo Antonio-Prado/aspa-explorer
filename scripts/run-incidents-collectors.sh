@@ -1,5 +1,6 @@
 #!/bin/sh
-# The history of the incidents of the collectors that have no recorder: their days are read from the archive of RIPE RIS by
+# The history of the incidents of the collectors that have no recorder: their days are read from the archive of RIPE RIS, or of
+# RouteViews (route-views2, amsix.ams...), by
 # tools/backfill/backfill.py, on this host or elsewhere, and this job builds /api/v1/incidents-history-<collector>.json and the
 # file of each day for them, as step 5 of run-incidents.sh does for the collector of the recorder. Then it writes the list
 # of the collectors (/api/v1/incidents-collectors.json), which the Incidents page offers.
@@ -15,6 +16,7 @@
 # At most INCIDENTS_COLLECTOR_FILES files (default 300) are read for each collector in a run: the first runs of a long
 # history take a few hours in all, and the page has the days read so far.
 set -eu
+LC_ALL=C; export LC_ALL          # a-z below is the small letters alone, in every shell
 BASE=${INCIDENTS_BASE:-/var/db/aspa-data}
 GEN=${INCIDENTS_GEN:-/var/db/aspa-gen}
 SCRIPTS=${INCIDENTS_SCRIPTS:-/usr/local/libexec/aspa-gen/scripts}
@@ -25,7 +27,8 @@ MAX=${INCIDENTS_COLLECTOR_FILES:-300}
 for c in "$BASE"/collectors/*/; do
   [ -d "$c" ] || continue
   name=$(basename "$c")
-  case "$name" in *[!a-z0-9]*) echo "$name: not the name of a collector" >&2; continue;; esac
+  # letters and digits, with single dots and dashes inside: the name is part of addresses and of paths
+  case "$name" in *[!a-z0-9.-]*|[.-]*|*[.-]|*[.-][.-]*) echo "$name: not the name of a collector" >&2; continue;; esac
   blocks=""; caida="$GEN/cache"
   for d in "$c"*/; do
     [ -d "$d" ] || continue

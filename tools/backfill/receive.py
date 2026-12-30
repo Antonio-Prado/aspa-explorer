@@ -4,7 +4,10 @@ receives into ~/ring-archive/<collector>/ or ~/ring-blocks/<collector>/ (and its
 devices, no option that names another path. Anything else is refused and written to ~/ring-in/refused.log."""
 import os, re, sys, time
 cmd = os.environ.get('SSH_ORIGINAL_COMMAND', '')
-ok = re.fullmatch(r'rsync --server -[rtvz]{1,4}e\.[A-Za-z]{1,20}( --remove-source-files)? \. (ring-archive/rrc\d\d[a-z]?/|ring-blocks/rrc\d\d[a-z]?/(cache/)?)', cmd)
+# a working directory: rrc18, rrc18b (RIPE RIS), or a collector of RouteViews with a letter (route-views2.saopaulo-m, amsix.ams-m):
+# letters and digits with single dots and dashes inside, so never a path that climbs
+UNIT = r'(?:rrc\d\d[a-z]?|[a-z0-9]+(?:[.-][a-z0-9]+)*-[a-z])'
+ok = re.fullmatch(r'rsync --server -[rtvz]{1,4}e\.[A-Za-z]{1,20}( --remove-source-files)? \. (ring-archive/' + UNIT + r'/|ring-blocks/' + UNIT + r'/(cache/)?)', cmd)
 if not ok:
     try:
         with open(os.path.expanduser('~/ring-in/refused.log'), 'a') as f:

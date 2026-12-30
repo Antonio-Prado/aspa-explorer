@@ -272,8 +272,21 @@
   // The days of the history (/api/v1/incidents-history.json): a bar for each day that was read, from the first day of
   // ASPA to yesterday; a day that is missing has no bar. With the pointer on the chart, a box says the day and its numbers.
   const DAY = 86400e3;
-  // where the collectors of RIPE RIS are
-  const PLACE = { rrc00: 'Amsterdam, multihop', rrc01: 'London, LINX', rrc03: 'Amsterdam, AMS-IX', rrc04: 'Geneva, CIXP', rrc05: 'Vienna, VIX', rrc06: 'Tokyo', rrc07: 'Stockholm, Netnod', rrc10: 'Milan, MIX', rrc11: 'New York, NYIIX', rrc12: 'Frankfurt, DE-CIX', rrc13: 'Moscow, MSK-IX', rrc14: 'Palo Alto', rrc15: 'São Paulo, IX.br', rrc16: 'Miami', rrc18: 'Barcelona, CATNIX', rrc19: 'Johannesburg', rrc20: 'Zurich, SwissIX', rrc21: 'Paris, France-IX', rrc22: 'Bucharest', rrc23: 'Singapore', rrc24: 'Montevideo, multihop', rrc25: 'Amsterdam, multihop', rrc26: 'Dubai, UAE-IX' };
+  // where the collectors are: of RIPE RIS, and of RouteViews (their list, api.routeviews.org/collector)
+  const PLACE = { rrc00: 'Amsterdam, multihop', rrc01: 'London, LINX', rrc03: 'Amsterdam, AMS-IX', rrc04: 'Geneva, CIXP', rrc05: 'Vienna, VIX', rrc06: 'Tokyo', rrc07: 'Stockholm, Netnod', rrc10: 'Milan, MIX', rrc11: 'New York, NYIIX', rrc12: 'Frankfurt, DE-CIX', rrc13: 'Moscow, MSK-IX', rrc14: 'Palo Alto', rrc15: 'São Paulo, IX.br', rrc16: 'Miami', rrc18: 'Barcelona, CATNIX', rrc19: 'Johannesburg', rrc20: 'Zurich, SwissIX', rrc21: 'Paris, France-IX', rrc22: 'Bucharest', rrc23: 'Singapore', rrc24: 'Montevideo, multihop', rrc25: 'Amsterdam, multihop', rrc26: 'Dubai, UAE-IX',
+    'route-views2': 'Eugene (Oregon), multihop', 'route-views3': 'Eugene (Oregon), multihop', 'route-views4': 'Eugene (Oregon), multihop', 'route-views8': 'Eugene (Oregon), multihop',
+    'route-views2.saopaulo': 'São Paulo', 'route-views.bknix': 'Bangkok, BKNIX', 'route-views.eqix': 'Ashburn, Equinix', 'route-views.fortaleza': 'Fortaleza', 'route-views.isc': 'Palo Alto', 'route-views.kixp': 'Nairobi, KIXP',
+    'route-views.linx': 'London, LINX', 'route-views.napafrica': 'Johannesburg, NAPAfrica', 'route-views.ny': 'New York', 'route-views.perth': 'Perth', 'route-views.sydney': 'Sydney', 'route-views.telxatl': 'Atlanta',
+    'route-views.uaeix': 'Dubai, UAE-IX', 'route-views.wide': 'Tokyo, WIDE', 'amsix.ams': 'Amsterdam, AMS-IX', 'decix.fra': 'Frankfurt, DE-CIX', 'getafix.mnl': 'Manila, GetaFIX', 'hkix.hkg': 'Hong Kong, HKIX',
+    'ixpn.los': 'Lagos, IXPN', 'kinx.icn': 'Seoul, KINX', 'locix.fra': 'Frankfurt, LocIX; Amsterdam, AMS-IX too until October 2025', 'namex.fco': 'Rome, NaMeX', 'pit.scl': 'Santiago, PIT Chile', 'pitmx.qro': 'Querétaro, PIT México' };
+  // the name of a collector: rrc18, route-views2.saopaulo (letters and digits, with single dots and dashes inside)
+  const ID = /^[a-z0-9]+(?:[.-][a-z0-9]+)*$/, HISTORY = /^\/api\/v1\/incidents-history(?:-[a-z0-9]+(?:[.-][a-z0-9]+)*)?\.json$/;
+  // the first day of a collector, { day, n }: n days after the first day of the history of the others (the first ASPA)
+  const beginning = (h) => {
+    const d = /^\d{4}-\d{2}-\d{2}$/.test(h.begins || '') ? h.begins : h.days.map((r) => r.day).sort()[0];
+    return { day: d, n: Math.max(0, Math.round((Date.parse(d) - Date.parse(h.first_day)) / 864e5)) };
+  };
+  const projectOf = (id) => (/^rrc\d\d$/.test(id) ? 'RIPE RIS' : 'RouteViews');
   function daysChart(h) {
     const box = $('inc-days-chart'), select = $('inc-days-metric');
     const types = ORDER.filter((t) => h.days.some((r) => r.types[t]));
@@ -290,18 +303,20 @@
     const pick = $('inc-day'), link = $('inc-day-link');
     // the link of the file comes from the data (the day of the line that is chosen), never from the text of the page
     const listed = [...h.days].reverse().filter((r) => /^\d{4}-\d{2}-\d{2}$/.test(r.day));
-    const collector = /^[a-z0-9-]+$/.test(h.collector) ? h.collector : 'rrc00';
+    const collector = ID.test(h.collector) ? h.collector : 'rrc00';
     const href = () => { const r = listed[pick.selectedIndex]; if (r) link.href = `/api/v1/incidents/${collector}/${r.day}.jsonl.gz`; };
     // the time window of the chart: the days from `a` to `b` (numbers of the day, 0 is the first day), the last week at the start
     // (the last week that has data: a collector read from the archive ends where its backfill began)
-    const end = Math.max(...at.keys());
+    const end = Math.max(...at.keys()), start = beginning(h).n;          // before `start` the collector has no history
+    const none = new Set((Array.isArray(h.days_without_files) ? h.days_without_files : []).map((d) => Math.round((Date.parse(d) - t0) / DAY)));      // the archive has nothing
     let a = Math.max(0, end - 6), b = end;
     const from = $('inc-days-from'), to = $('inc-days-to'), buttons = [...$('inc-days-range').querySelectorAll('[data-range]')];
     for (const f of [from, to]) { f.min = iso(0); f.max = iso(n - 1); }
     const show = () => {
       const cnt = b - a + 1, inside = h.days.filter((r) => { const i = Math.round((Date.parse(r.day) - t0) / DAY); return i >= a && i <= b; });
       from.value = iso(a); to.value = iso(b);
-      $('inc-days-note').textContent = `${fmt.format(inside.length)} of the ${fmt.format(cnt)} days from ${day(iso(a))} to ${day(iso(b))} have been read${cnt > inside.length ? `; ${fmt.format(cnt - inside.length)} are still to come` : ''}. Move the pointer over the chart for the numbers of a day; a click chooses its file below, and a drag from one day to another shows only those days (two clicks: all of them again).`;
+      const early = Math.min(cnt, Math.max(0, start - a)), empty = [...none].filter((i) => i >= a && i <= b).length, left = cnt - early - inside.length - empty;      // days before the history begins, without files, not read
+      $('inc-days-note').textContent = `${fmt.format(inside.length)} of the ${fmt.format(cnt)} days from ${day(iso(a))} to ${day(iso(b))} have been read${left > 0 ? `; ${fmt.format(left)} have not` : ''}${empty ? `; for ${fmt.format(empty)} the archive has no update file` : ''}${early ? `; the history of this collector begins on ${day(iso(start))}` : ''}. Move the pointer over the chart for the numbers of a day; a click chooses its file below, and a drag from one day to another shows only those days (two clicks: all of them again).`;
       const [, title, yTitle, value, fmtY] = metrics.find((x) => x[0] === select.value) || metrics[0];
       const W = Math.max(280, box.clientWidth || 640), H = 240, m = { l: 68, r: 10, t: 10, b: 24 };
       const iw = W - m.l - m.r, ih = H - m.t - m.b;
@@ -351,9 +366,9 @@
         if (i < 0) return -1;
         const row = at.get(i), cx = x(i) + w / 2;
         cross.setAttribute('x1', cx); cross.setAttribute('x2', cx); cross.setAttribute('visibility', 'visible');
-        tValue.textContent = row ? fmtY(value(row)) : 'Not read yet';
+        tValue.textContent = row ? fmtY(value(row)) : i < start ? 'Before the history of this collector' : none.has(i) ? 'No update file in the archive' : 'Not read';
         tWhen.textContent = day(iso(i));
-        tMore.textContent = row ? `${plural(row.incidents, 'incident')}, ${pct(row.real[2], row.with_path)} Invalid` : '';
+        tMore.textContent = row ? `${plural(row.incidents, 'incident')}, ${pct(row.real[2], row.with_path)} Invalid${row.missing_files ? ` · ${row.missing_files[0]} of the ${row.missing_files[1]} update files of the day are missing` : ''}` : '';
         tMore.hidden = !row;
         tip.hidden = false;
         place(cx);
@@ -450,16 +465,19 @@
     // with ?collector=<id>. The address of its file comes from the list, never from the address of the page; the window of the
     // last 30 days exists for the collector of the recorder only.
     const index = await get('/api/v1/incidents-collectors.json');
-    const collectors = index && Array.isArray(index.collectors) ? index.collectors.filter((c) => c && /^[a-z0-9]+$/.test(c.id) && /^\/api\/v1\/incidents-history(-[a-z0-9]+)?\.json$/.test(c.history)) : [];
+    const collectors = index && Array.isArray(index.collectors) ? index.collectors.filter((c) => c && ID.test(c.id) && HISTORY.test(c.history)) : [];
     const asked = new URLSearchParams(location.search).get('collector');
     const chosen = collectors.find((c) => c.id === asked) || collectors.find((c) => c.main) || null;
     const other = Boolean(chosen && !chosen.main);
     const [d, h] = await Promise.all([other ? null : get('/api/v1/incidents.json'), get(chosen ? chosen.history : '/api/v1/incidents-history.json')]);
     if (collectors.length > 1) {
       const pick = $('inc-collector');
-      pick.replaceChildren(...collectors.map((c) => el('option', { value: c.id, text: `${c.id}${PLACE[c.id] ? `, ${PLACE[c.id]}` : ''} (${fmt.format(c.days_covered)} days)` })));
+      // the ones of RIPE RIS, then the ones of RouteViews; the options are in the order of `collectors`
+      collectors.sort((x, y) => Number(projectOf(x.id) === 'RouteViews') - Number(projectOf(y.id) === 'RouteViews'));
+      pick.replaceChildren(...['RIPE RIS', 'RouteViews'].map((project) => [project, collectors.filter((c) => projectOf(c.id) === project)]).filter(([, list]) => list.length)
+        .map(([project, list]) => el('optgroup', { label: project }, ...list.map((c) => el('option', { value: c.id, text: `${c.id}${PLACE[c.id] ? `, ${PLACE[c.id]}` : ''} (${fmt.format(c.days_covered)} days)` })))));
       pick.selectedIndex = Math.max(0, collectors.indexOf(chosen));
-      pick.addEventListener('change', () => { const c = collectors[pick.selectedIndex]; if (c) location.search = c.main ? '' : `?collector=${c.id}`; });
+      pick.addEventListener('change', () => { const c = collectors[pick.selectedIndex]; if (c) location.search = c.main ? '' : `?collector=${encodeURIComponent(c.id)}`; });
       $('inc-collector-box').hidden = false;
     }
     const history = h && Array.isArray(h.days) && h.days.length && h.periods && h.periods.all ? h : null;
@@ -469,7 +487,8 @@
       return;
     }
     if (d) irrTable(d);
-    const where = `in the updates of RIPE RIS ${history ? `${history.collector}${PLACE[history.collector] ? ` (${PLACE[history.collector]})` : ''}` : 'rrc00'}`;
+    const project = projectOf(history ? history.collector : 'rrc00');
+    const where = `in the updates of ${project} ${history ? `${history.collector}${PLACE[history.collector] ? ` (${PLACE[history.collector]})` : ''}` : 'rrc00'}`;
     const recent = () => {
       const length = span(d.period.from, d.period.to);
       render(d, `${plural(d.total.incidents, 'incident')} ${where}, from ${utc(d.period.from)} to ${utc(d.period.to)}${length ? ` (${length} of data)` : ''} · ${built(d.generated)}`,
@@ -479,15 +498,17 @@
 
     // the periods: everything (the choice at the start), each year, and the window of the last 30 days
     const yesterday = history.days_expected - 1, t0 = Date.parse(history.first_day);
+    // the first day of the collector: the days before it are not days to read
+    const { day: first, n: begins } = beginning(history), none = Array.isArray(history.days_without_files) ? history.days_without_files : [];
     const expected = (key) => {
-      if (key === 'all') return history.days_expected;
-      const a = Math.max(0, Math.round((Date.parse(`${key}-01-01`) - t0) / DAY)), b = Math.min(yesterday, Math.round((Date.parse(`${key}-12-31`) - t0) / DAY));
+      if (key === 'all') return history.days_expected - begins;
+      const a = Math.max(begins, Math.round((Date.parse(`${key}-01-01`) - t0) / DAY)), b = Math.min(yesterday, Math.round((Date.parse(`${key}-12-31`) - t0) / DAY));
       return b - a + 1;
     };
     const years = Object.keys(history.periods).filter((k) => /^\d{4}$/.test(k)).sort().reverse();
     const select = $('inc-period');
     select.replaceChildren(
-      el('option', { value: 'all', text: `Everything since ${day(history.first_day)}` }),
+      el('option', { value: 'all', text: `Everything since ${day(first)}` }),
       ...years.map((k) => el('option', { value: k, text: k })),
       d ? el('option', { value: 'recent', text: 'The last 30 days, as one window' }) : null,
     );
@@ -498,9 +519,12 @@
       // a collector whose days are still being read again with the ASPAs of the time: said next to the period and under the table
       const before = !history.rule ? 'The incidents of this collector are still judged with the ASPAs of the day before each one, the rule until 1.105: they are being read again with the ASPAs of the time'
         : history.files_of_the_rule_before ? `${fmt.format(history.files_of_the_rule_before)} of the files of this collector are still judged with the ASPAs of the day before each incident, the rule until 1.105: they are being read again, the newest first` : '';
-      $('inc-period-note').textContent = [p.days < of ? `${fmt.format(p.days)} of the ${fmt.format(of)} days of this period have been read so far` : '', before].filter(Boolean).join('. ');
+      const gaps = history.days.filter((r) => r.missing_files && (key === 'all' || r.day.startsWith(key))).length;
+      const empty = none.filter((x) => key === 'all' || x.startsWith(key)).length;
+      $('inc-period-note').textContent = [begins && (key === 'all' || first.startsWith(key)) ? `The history of this collector begins on ${day(first)}` : '',
+        gaps ? `The archive has not all the update files of ${plural(gaps, 'day')}: their counts may be low` : '', empty ? `For ${plural(empty, 'day')} the archive has no update file at all` : '', p.days + empty < of ? `${fmt.format(p.days)} of the ${fmt.format(of)} days of this period have been read` : '', before].filter(Boolean).map((x) => `${x}.`).join(' ');
       render(p, `${plural(p.total.incidents, 'incident')} ${where}, in ${plural(p.days, 'day')} from ${day(p.first)} to ${day(p.last)} · ${built(history.generated)}`,
-        `ASPAs: ${history.aspas}. Relationships: ${history.relationships}. Detectors: the research project (data_scripts).`,
+        `ASPAs: ${history.aspas}. Relationships: ${history.relationships}. Detectors: the research project (data_scripts).${project === 'RouteViews' ? ' Updates: RouteViews, University of Oregon, CC BY 4.0, doi:10.7264/1y7v-2d90.' : ''}`,
         'In this period the leaking networks (FP, PV) are judged within each day.'
           + (before ? ` ${before}.` : ''));
     };

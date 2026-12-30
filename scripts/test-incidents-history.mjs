@@ -1,6 +1,6 @@
 // Unit tests for scripts/build-incidents-history.mjs (needs xz, as the builder). Run with: node scripts/test-incidents-history.mjs
 import assert from 'node:assert/strict';
-import { sources, readDay, caidaFor, sum, buildFile, dayOfIncident, rowOf, periods, pickFiles, FIRST_DAY } from './build-incidents-history.mjs';
+import { sources, daysRead, emptyDays, lastDay, readDay, caidaFor, sum, buildFile, dayOfIncident, rowOf, periods, pickFiles, FIRST_DAY } from './build-incidents-history.mjs';
 import { relationSets } from './build-incidents.mjs';
 import { mkdtemp, mkdir, writeFile, readFile, readdir, rm } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
@@ -125,6 +125,40 @@ await test('the sum of results adds every count and keeps the whole time frame',
   assert.equal(t.adoption.largest.RLK[t.adoption.levels.length - 1], 2, 'with every AS publishing the two leaks are Invalid');
   assert.equal(day1.by_type.RLK.incidents, 1, 'the results are not changed');
   assert.deepEqual(sum([]).total, { incidents: 0, with_path: 0, real: [0, 0, 0], soft: [0, 0, 0], could: [0, 0, 0], ideal: [0, 0, 0] });
+});
+
+await test('the days read by the backfill: the update files missing, the days without incidents, not the warm-up nor a part of a day', async () => {
+  const d = await mkdtemp(join(tmpdir(), 'daysread-'));
+  const line = (o) => JSON.stringify({ block: '2024-01-01_2024-01-31', warmup: false, partial: false, missing_files: 0, update_files: 96, incidents: 5, ...o });
+  await writeFile(join(d, 'days.jsonl'), [line({ day: '2023-12-31', warmup: true }), line({ day: '2024-01-01', missing_files: 12, update_files: 84 }), line({ day: '2024-01-02', incidents: 0 }),
+    line({ day: '2024-01-03', partial: true }), line({ day: '2024-01-04', missing_files: 3, update_files: 93 }), line({ day: '2024-01-04' }), '{"day": "2024-01-05", "blo'].join('\n'));
+  const read = await daysRead([d, join(d, 'nowhere')]);
+  await rm(d, { recursive: true });
+  assert.deepEqual([...read], [['2024-01-01', { missing: 12, files: 96, incidents: 5 }], ['2024-01-02', { missing: 0, files: 96, incidents: 0 }], ['2024-01-04', { missing: 0, files: 96, incidents: 5 }]]);
+  assert.deepEqual(rowOf('2024-01-01', day1, read.get('2024-01-01')).missing_files, [12, 96]);
+  assert.ok(!('missing_files' in rowOf('2024-01-04', day1, read.get('2024-01-04'))));
+  // a day without incidents adds nothing to a period, and leaves the number of ASes of the curves
+  const withZero = periods(new Map([['2024-01-01', day1], ['2024-01-02', sum([])]]));
+  assert.equal(withZero.all.days, 2);
+  assert.equal(withZero.all.adoption.ases, day1.adoption.ases);
+  assert.deepEqual(rowOf('2024-01-02', sum([])), { day: '2024-01-02', incidents: 0, with_path: 0, real: [0, 0, 0], soft: [0, 0, 0], could: [0, 0, 0], types: {} });
+});
+
+await test('days without incidents: zero when they were read, apart when the archive has nothing, in neither when their file is to come', () => {
+  const day = (missing, files, incidents) => ({ missing, files, incidents });
+  const read = new Map([['2023-10-11', day(0, 96, 0)], ['2024-11-15', day(0, 96, 34993)], ['2024-11-16', day(0, 96, 0)],
+    ['2024-11-30', day(0, 96, 5484)],                          // empty, the end of a block: its file has the incidents left open before
+    ['2024-12-01', day(0, 96, 70)],                            // its file has not come yet
+    ['2024-12-02', day(0, 96, 80)],                            // its file waits for the next run
+    ['2026-01-23', day(96, 96, 0)], ['2026-01-24', day(95, 96, 0)], ['2026-12-29', day(0, 96, 0)]]);
+  const got = emptyDays(read, new Set(['2024-11-15']), new Set(['2024-11-15', '2024-11-30', '2024-12-02']), new Set(['2024-12-02']), '2026-12-28');
+  assert.deepEqual(got, { zero: ['2024-11-16', '2024-11-30', '2026-01-24'], none: ['2026-01-23'] });
+});
+
+await test('the last day shown: yesterday, or the last day read when the archive ends before', () => {
+  const src = [{ day: '2026-12-05' }, { day: '2026-12-06' }, { day: '2026-12-04' }];
+  assert.equal(lastDay(src, '2026-12-28'), '2026-12-06');       // an incident that ended at 00:00:20 on the 7th waits for that day
+  assert.equal(lastDay([...src, { day: '2026-12-29' }], '2026-12-28'), '2026-12-28');
 });
 
 await test('the line of a day and the periods: everything and each year', () => {

@@ -8,7 +8,9 @@ set -u
 DEST=thinker@147.162.96.157
 RSH="ssh -p 65022 -i $HOME/.ssh/aspa_ship -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=20 -o LogLevel=ERROR"
 LOG=$HOME/ship-to-aspa.log
-for d in /data/backfill-rrc*/; do
+# the workers of RIPE RIS (backfill-rrcNN) and the units of RouteViews that are followed live (rv/units/COLLECTOR-m and later letters:
+# the ones of the backfill, -a to -l, were copied once and stay here)
+for d in /data/backfill-rrc*/ /data/rv/units/*-[m-z]/; do
   c=$(basename "$d"); c=${c#backfill-}
   [ -d "$d/archive" ] || continue
   mkdir -p "$d/ship"

@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 Each version is a tag, and its release, with these notes, is on [GitHub](https://github.com/Antonio-Prado/aspa-explorer/releases).
 A few numbers were deployed and folded into the next release without a tag of their own (1.13.0, 1.14.0, 1.16.0, 1.17.0, 1.18.3, 1.20.1, 1.20.2, 1.39.3, 1.43.9, whose changes are in 1.43.10, 1.58.0, whose changes are in 1.58.1, and 1.95.0, corrected by 1.95.1 the same hour), and 1.23.2 was not used.
 
+## [1.123.0] - 2026-12-30
+
+### Added
+
+- *Incidents* has the history of **28 collectors of RouteViews**, next to the 23 of RIPE RIS: the menu *Collector* lists them in two groups, with the place of each. The days are read from the update files of the archive of RouteViews with the same detectors and thresholds, from 12 October 2023 or from the first day of the collector, and each has its periods, its chart, the files of its days and `/api/v1/incidents-history-<collector>.json`. The page, the guide and the README cite RouteViews by its DOI.
+- A day for which the archive has not all the update files says so in the chart, and the note next to the period counts these days: `missing_files` in the line of the day, for the collectors of the two projects.
+- `project` (RIPE RIS or RouteViews) in `/api/v1/incidents-collectors.json`.
+- The collectors of RouteViews are followed from 29 December 2026: each day is read whole an hour after it ends and is on the page the same night. `tools/backfill/backfill.py` reads the collectors of RouteViews too.
+
+### Changed
+
+- A collector that was started after the first ASPA has a history that begins with its first day: the chart and the note say so (`begins`), and do not count the days before as days still to read. A day for which the archive has no update file at all is told apart from a day not read (`days_without_files`). A day that was read and has no incident is a day with zero, not a missing one, and the days end with the last one read: the few incidents that ended just after it no longer make a day of their own.
+- `tools/backfill/backfill.py --follow` reads each day whole, an hour after it ends, with the ROAs and the delegation files of the day itself, for the two projects: until now it read a day of RIPE RIS hour by hour, with the ROAs of the day before. A day whose files are late waits for them, up to three days, instead of being read with a hole.
+
+### Fixed
+
+- The incidents of rrc18 (Barcelona) of 19, 20 and 21 December 2026 and the ones of rrc10 (Milan) of 22 December are read again: RIPE RIS published 599 and 5 of their update files after those days had been read, and 20 December had no incident at all.
+
 ## [1.122.1] - 2026-12-29
 
 ### Changed

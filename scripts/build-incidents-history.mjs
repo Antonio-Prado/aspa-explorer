@@ -25,7 +25,7 @@ import { createReadStream, createWriteStream } from 'node:fs';
 import { once } from 'node:events';
 import { createInterface } from 'node:readline';
 import { join } from 'node:path';
-import { createGzip } from 'node:zlib';
+import { createGzip, gzipSync } from 'node:zlib';
 import { createRequire } from 'node:module';
 import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -66,6 +66,42 @@ export async function sources(live, blocks, liveFrom = null) {
   }
   return out.sort((a, b) => a.day.localeCompare(b.day) || a.name.localeCompare(b.name));
 }
+// What days.jsonl says of the days that the backfill read in full: day -> { missing, files, incidents }, with the update files
+// that the archive does not have (the counts of that day are low, or nothing was announced then: the archive cannot say which)
+// and the incidents found. A day without incidents has no file in archive/, and is a day read all the same (its update files are
+// empty: the collector had no session); a day for which the archive has no update file at all is not.
+export async function daysRead(blocks) {
+  const out = new Map();
+  for (const dir of blocks) {
+    let text = '';
+    try { text = await readFile(join(dir, 'days.jsonl'), 'utf8'); } catch { continue; }
+    for (const line of text.split('\n')) {
+      try {
+        const r = JSON.parse(line);
+        if (!r || r.warmup || r.partial || !/^\d{4}-\d{2}-\d{2}$/.test(r.day || '')) continue;
+        const missing = Number.isInteger(r.missing_files) ? r.missing_files : 0;
+        out.set(r.day, { missing, files: missing + (Number.isInteger(r.update_files) ? r.update_files : 0), incidents: r.incidents });
+      } catch { /* a cut line */ }
+    }
+  }
+  return out;
+}
+// The days that were read and have no incident of their own, `zero`, and the ones for which the archive has no update file,
+// `none`. read: daysRead(); have: the days with incidents; files: the days that have an incident file here (the last day of a
+// block has one with the incidents of the days before that were still open, even when its own update files are empty);
+// waiting: the days of the files that are left for the next run. A day whose file has not come yet is in neither.
+export function emptyDays(read, have, files, waiting, yesterday) {
+  const zero = [], none = [];
+  for (const [d, x] of read) {
+    if (d < FIRST_DAY || d > yesterday || have.has(d) || waiting.has(d)) continue;
+    if (x.missing && x.missing === x.files) none.push(d);
+    else if (x.incidents === 0 || files.has(d)) zero.push(d);
+  }
+  return { zero: zero.sort(), none: none.sort() };
+}
+// The last day to show: yesterday, or the last day that has a file when the archive ends before. An incident that ended just after
+// the last midnight that was read belongs to a day that nobody has read: alone, it would read as a day with few incidents.
+export const lastDay = (src, yesterday) => [src.reduce((m, x) => (x.day > m ? x.day : m), ''), yesterday].sort()[0];
 const keyOf = (x) => `${x.size}:${x.since || ''}${x.from ? `:from ${x.from}` : ''}`;
 // The day of an incident: the UTC day it ended (or began, when it has no end); `fallback` when it has neither.
 export const dayOfIncident = (inc, fallback) => {
@@ -138,7 +174,7 @@ export function sum(results) {
     out.total = bucket(out.total, r.total);
     for (const [k, b] of Object.entries(r.by_type)) out.by_type[k] = bucket(out.by_type[k], b);
     for (const [k, b] of Object.entries(r.subtypes)) out.subtypes[k] = bucket(out.subtypes[k], b);
-    out.adoption.ases = r.adoption.ases;
+    if (r.adoption.ases) out.adoption.ases = r.adoption.ases;      // none in a day without incidents
     for (const [k, n] of Object.entries(r.adoption.base)) out.adoption.base[k] = (out.adoption.base[k] || 0) + n;
     for (const o of ['random', 'largest']) {
       for (const [k, list] of Object.entries(r.adoption[o])) out.adoption[o][k] = out.adoption[o][k] ? add3(out.adoption[o][k], list) : [...list];
@@ -202,9 +238,10 @@ async function assemble(parts, file) {
 }
 
 // The line of a day for the chart: the counts, without the curves.
-export const rowOf = (day, r) => ({
+export const rowOf = (day, r, read = null) => ({
   day, incidents: r.total.incidents, with_path: r.total.with_path, real: r.total.real, soft: r.total.soft, could: r.total.could,
   types: Object.fromEntries(Object.entries(r.by_type).map(([k, b]) => [k, b.incidents])),
+  ...(read && read.missing ? { missing_files: [read.missing, read.files] } : {}),
 });
 
 // The periods of the page: everything, and each calendar year.
@@ -246,6 +283,7 @@ async function main() {
   let rel = null;
   const perDay = new Map(), parts = new Map(), dirty = new Set(), used = new Set();      // day -> results, day -> part files
   let built = 0, waiting = 0, other = 0;
+  const waitingDays = new Set();
   // what there is of each file, the newest first (a first run shows the recent days soon), and whether it is to be read
   const todo = [];
   for (const x of [...src].reverse()) {
@@ -265,7 +303,7 @@ async function main() {
     const { x, key, file, partsDir } = t;
     let cached = t.cached;
     if (t.read) {
-      if (!now.has(t)) { waiting++; if (!cached) continue; }
+      if (!now.has(t)) { waiting++; if (!cached) { waitingDays.add(x.day); continue; } }
       else {
         const c = caidaFor(caida, x.day);
         if (!rel || rel.date !== c.date) rel = { date: c.date, ...relationSets(await unbz(c.file)) };
@@ -294,12 +332,18 @@ async function main() {
   // the day that is going on is left out until it has ended: the recorder closes a file every hour, and a part of a day
   // would read as a day with fewer incidents
   const yesterday = new Date(Date.now() - 86400e3).toISOString().slice(0, 10);
-  const byDay = new Map([...perDay].filter(([d]) => d <= yesterday).map(([d, list]) => [d, list.length === 1 ? list[0] : sum(list)]));
+  const last = lastDay(src, yesterday);
+  const byDay = new Map([...perDay].filter(([d]) => d <= last).map(([d, list]) => [d, list.length === 1 ? list[0] : sum(list)]));
+  // the days that were read and have no incident: a line of zeros, and an empty file
+  const read = await daysRead(dirs('blocks'));
+  const { zero, none: noFiles } = emptyDays(read, new Set(byDay.keys()), new Set(src.map((x) => x.day)), waitingDays, yesterday);
+  if (byDay.size) for (const d of zero) { byDay.set(d, sum([])); parts.set(d, []); }
   for (const d of byDay.keys()) {
     const out = join(detailDir, `${d}.jsonl.gz`);
     let there = true;
     try { await stat(out); } catch { there = false; }
-    if (dirty.has(d) || !there) await assemble(parts.get(d).sort(), out);
+    if (!parts.get(d).length) await writeFile(out, gzipSync(''));
+    else if (dirty.has(d) || !there) await assemble(parts.get(d).sort(), out);
   }
   if (!byDay.size) throw new Error('no day is built: not publishing');
 
@@ -310,15 +354,17 @@ async function main() {
     generated: new Date().toISOString().replace(/\.\d+Z$/, 'Z'),
     collector: flag('collector') || 'rrc00',
     first_day: FIRST_DAY,
+    begins: [...read.keys(), ...byDay.keys()].filter((d) => d >= FIRST_DAY).sort()[0],      // the first day the collector has, read or waiting
     days_expected: expected,
     days_covered: all.length,
+    ...(noFiles.length ? { days_without_files: noFiles } : {}),
     aspas: 'timeline',
     rule: RULE,
     files_of_the_rule_before: other,
     timeline: { steps: tl.steps.length, horizon: new Date(tl.horizon * 1000).toISOString().replace(/\.\d+Z$/, 'Z') },
     relationships: `CAIDA AS Relationships, serial-2, the file of the month of each day (${months[0]} to ${months[months.length - 1]})`,
     detail: '/api/v1/incidents/{collector}/{day}.jsonl.gz',
-    days: all.map((d) => rowOf(d, byDay.get(d))),
+    days: all.map((d) => rowOf(d, byDay.get(d), read.get(d))),
     periods: periods(byDay),
   };
   await write(outFile, JSON.stringify(doc) + '\n');

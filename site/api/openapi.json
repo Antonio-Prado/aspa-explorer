@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "ASPA Explorer API",
-    "version": "1.122.1",
+    "version": "1.123.0",
     "description": "ASPA objects validated by Routinator at rpki.ping6.it, their history and quality, for any AS. Open data, read-only, no key. Best effort, with no guarantee of any kind: the data can be late, incomplete or wrong, and whoever uses it is expected to check it on their own.",
     "contact": {
       "email": "antonio.prado@dei.unipd.it"
@@ -2607,7 +2607,7 @@
                     },
                     "collector": {
                       "type": "string",
-                      "description": "the vantage point, a RIPE RIS collector"
+                      "description": "the vantage point, a collector of RIPE RIS or RouteViews"
                     },
                     "first_day": {
                       "type": "string",
@@ -2620,6 +2620,19 @@
                     "days_covered": {
                       "type": "integer",
                       "description": "the days read so far"
+                    },
+                    "begins": {
+                      "type": "string",
+                      "format": "date",
+                      "description": "the first day the collector has: later than first_day for a collector started after it"
+                    },
+                    "days_without_files": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "format": "date"
+                      },
+                      "description": "only when there are some: the days for which the archive has no update file, which have no line in days"
                     },
                     "aspas": {
                       "type": "string"
@@ -2670,6 +2683,15 @@
                             "additionalProperties": {
                               "type": "integer"
                             }
+                          },
+                          "missing_files": {
+                            "type": "array",
+                            "items": {
+                              "type": "integer"
+                            },
+                            "minItems": 2,
+                            "maxItems": 2,
+                            "description": "only when some update files of the day are missing from the archive: how many, and how many the day has"
                           }
                         }
                       }
@@ -2720,7 +2742,7 @@
                     },
                     "collector": {
                       "type": "string",
-                      "description": "the vantage point, a RIPE RIS collector"
+                      "description": "the vantage point, a collector of RIPE RIS or RouteViews"
                     },
                     "first_day": {
                       "type": "string",
@@ -2733,6 +2755,19 @@
                     "days_covered": {
                       "type": "integer",
                       "description": "the days read so far"
+                    },
+                    "begins": {
+                      "type": "string",
+                      "format": "date",
+                      "description": "the first day the collector has: later than first_day for a collector started after it"
+                    },
+                    "days_without_files": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "format": "date"
+                      },
+                      "description": "only when there are some: the days for which the archive has no update file, which have no line in days"
                     },
                     "aspas": {
                       "type": "string"
@@ -2783,6 +2818,15 @@
                             "additionalProperties": {
                               "type": "integer"
                             }
+                          },
+                          "missing_files": {
+                            "type": "array",
+                            "items": {
+                              "type": "integer"
+                            },
+                            "minItems": 2,
+                            "maxItems": 2,
+                            "description": "only when some update files of the day are missing from the archive: how many, and how many the day has"
                           }
                         }
                       }
@@ -2810,9 +2854,9 @@
             "required": true,
             "schema": {
               "type": "string",
-              "pattern": "^rrc[0-9]{2}$"
+              "pattern": "^[a-z0-9]+([.-][a-z0-9]+)*$"
             },
-            "description": "a collector of incidents-collectors.json other than the one of the recorder (rrc18)"
+            "description": "a collector of incidents-collectors.json other than the one of the recorder (rrc18, route-views.sydney, amsix.ams)"
           }
         ]
       }
@@ -2821,7 +2865,7 @@
       "get": {
         "operationId": "getIncidentsCollectorsJson",
         "summary": "The collectors whose incidents have a history",
-        "description": "Written every hour (scripts/build-incidents-collectors.mjs): for each collector the address of its history file, the days read so far with the first and the last, and the incidents in them. The collector of the recorder (`main`) comes first; the others are read from the archive of RIPE RIS.",
+        "description": "Written every hour (scripts/build-incidents-collectors.mjs): for each collector the address of its history file, the days read so far with the first and the last, and the incidents in them. The collector of the recorder (`main`) comes first; the others are read from the archives of RIPE RIS and RouteViews (`project`).",
         "security": [],
         "responses": {
           "200": {
@@ -2842,6 +2886,13 @@
                         "properties": {
                           "id": {
                             "type": "string"
+                          },
+                          "project": {
+                            "type": "string",
+                            "enum": [
+                              "RIPE RIS",
+                              "RouteViews"
+                            ]
                           },
                           "main": {
                             "type": "boolean"
@@ -2906,9 +2957,9 @@
             "required": true,
             "schema": {
               "type": "string",
-              "pattern": "^[a-z0-9-]+$"
+              "pattern": "^[a-z0-9]+([.-][a-z0-9]+)*$"
             },
-            "description": "the vantage point, as `id` of incidents-collectors.json (rrc00, rrc18)"
+            "description": "the vantage point, as `id` of incidents-collectors.json (rrc00, rrc18, route-views.sydney)"
           },
           {
             "name": "day",

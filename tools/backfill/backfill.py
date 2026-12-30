@@ -13,16 +13,18 @@ usage: backfill.py BASE FROM TO [--warmup N] [--until YYYY-MM-DDTHH:MM] [--limit
   --warmup N     days read before FROM to fill the state (default 2)
   --until T      a last, partial day after TO: the update files before T (to meet the first record of the recorder)
   --limit-files N  only the first N update files of each day (a test)
-  --collector NAME another collector of RIPE RIS than rrc00 (rrc06, rrc10, ...): its update files and its table; each
+  --collector NAME another collector than rrc00, of RIPE RIS (rrc06, rrc10, ...) or of RouteViews (any other name, as in its
+                   archive: route-views2, route-views.sydney, amsix.ams): its update files and its table; each
                    collector has a working directory (BASE) of its own
   --chunk-hours N  read each day in parts of N hours (default 24, or BACKFILL_CHUNK_HOURS): the update files and the
                    records of one part are on the disk at a time, which a small disk needs (a day of a busy collector
                    takes 2 GB at once); the incidents are the same as in one reading of the day
-  --follow       a block that has no end (TO is "open"): after the days that are over it reads the day that is going on, a
-                 part as soon as RIPE RIS has published its update files (BACKFILL_FOLLOW_DELAY minutes after the end of the
-                 part, default 20), and goes on with the next day, for good. Its state is never closed: the incidents that are
-                 open stay open. This is how a collector without a recorder is followed live: one such block for each,
-                 starting where its other blocks end
+  --follow       a block that has no end (TO is "open"): after the days that are over it waits for the day that is going on, and
+                 so on for good. A day is read whole, an hour after its end, once the archive has all its files: a day with files
+                 missing waits for them, six hours when the archive has later ones and BACKFILL_PATIENCE_HOURS (default 72) when
+                 it has not, so that files that come late leave no hole. Its state is never closed: the incidents that are open
+                 stay open. This is how a collector without a recorder is followed live: one such block for each, starting where
+                 its other blocks end. BACKFILL_PAUSE_AFTER=YYYY-MM-DD ends it after that day, to be started again later
 BACKFILL_DETECTOR_LOCK=FILE runs the detector under an exclusive lock on FILE: the blocks that follow several collectors on
 one host give it the same file, so that their detectors (some GB each) do not all run at once at the top of the hour;
 BACKFILL_DETECTOR_SLOTS=N lets N of them run at once (FILE.0 ... FILE.N-1), which a long catching up needs.
@@ -30,17 +32,31 @@ BACKFILL_DROP_DONE_WORK=1 removes the working files of a block when it is done (
 A day that is done is not read again: a block that was stopped starts again from the day it was reading. `touch BASE/STOP`
 ends every block after the day it is reading. Each day adds a line to BASE/days.jsonl (incidents, files, notes, seconds).
 The downloaded files come from outside: they stay under BASE/blocks/<block>/tmp, and the parser runs with python -I."""
-import argparse, bz2, fcntl, gzip, json, lzma, os, shutil, subprocess, sys, time, urllib.request, urllib.error
+import argparse, bz2, fcntl, gzip, json, lzma, os, re, shutil, subprocess, sys, time, urllib.request, urllib.error
 from datetime import date, datetime, timedelta, timezone
 
 UA = "aspa-explorer-backfill"
 RIS = "https://data.ris.ripe.net"
+# a collector whose name is not rrcNN is one of RouteViews (pilot of 26/11/2026); BACKFILL_RV_BASE: the copy of the archive to read,
+# https://archive.routeviews.org (default) or https://archive2.routeviews.org, the same paths (OSDF: .../routeviews, with -L)
+RV = os.environ.get("BACKFILL_RV_BASE", "https://archive.routeviews.org").rstrip("/")
+UA_RV = "aspa-explorer (https://aspa.ping6.it)"   # the user agent that RouteViews knows
+# OSDF (17/12/2026): while the file BACKFILL_OSDF_SWITCH holds a base URL (https://osdf-director.osg-htc.org/routeviews), the
+# update files of a part of the day are first asked there, and only a file that comes whole is taken from it. What OSDF does
+# not give (404, an error, a cut or strange file) is asked of the archive (RV) as before, which alone may say that a file is
+# missing: OSDF lacks whole collectors (route-views2.saopaulo, route-views.amsix since 2/12/2026). The switch is read at every
+# part of a day, so removing the file turns OSDF off at once. The table of the day too comes from OSDF first (a whole bzip2 file
+# only); the index of the month stays on the archive.
+OSDF_SWITCH = os.environ.get("BACKFILL_OSDF_SWITCH", "/data/rv/OSDF")
+OSDF_SKIP = {"route-views2.saopaulo"}  # not on OSDF (16/12/2026): straight to the archive
+# no number of OSDF connections is kept on our side (17/12/2026): every file of a part
+# at once (a cache takes some seconds to answer a file it does not have), and a transfer that stalls is dropped for the archive
+OSDF_CURL = ["--connect-timeout", "20", "--speed-limit", "10000", "--speed-time", "60"]
 COLLECTOR = "rrc00"                # --collector NAME: another collector of RIPE RIS, in a working directory of its own
 CAIDA = "https://publicdata.caida.org/datasets/as-relationships/serial-2"
 ROAS = "https://ftp.ripe.net/rpki"
 TALS = ("afrinic", "apnic", "arin", "lacnic", "ripencc")
 MIN_FREE_MB = int(os.environ.get("BACKFILL_MIN_FREE_MB", "1200"))   # a day is not begun with less free space than this
-FOLLOW_DELAY = timedelta(minutes=int(os.environ.get("BACKFILL_FOLLOW_DELAY", "20")))   # --follow: how long after its end a part is read
 
 
 def stopped(base):
@@ -180,8 +196,8 @@ def day_inputs(base, work, tmp, d):
     # the links of the table of the collector at the start of the day, for the forged-link detector
     links = os.path.join(work, "links")
     os.makedirs(links, exist_ok=True)
-    bview = os.path.join(tmp, "bview.gz")
-    if fetch(f"{RIS}/{COLLECTOR}/{d:%Y.%m}/bview.{d:%Y%m%d}.0000.gz", bview):
+    bview = os.path.join(tmp, "bview.gz" if is_ris() else "bview.bz2")
+    if fetch_table(d, bview):
         # with Node.js the script of the site, without it the same reading in Python (rib_links.py)
         reader = (["node", os.path.join(base, "code", "rib-links.mjs")] if shutil.which("node")
                   else [os.path.join(base, "venv", "bin", "python"), "-I", os.path.join(base, "code", "rib_links.py")])
@@ -194,33 +210,325 @@ def day_inputs(base, work, tmp, d):
     return notes, n_roas
 
 
-def update_names(d, until=None, limit=None):
-    """The update files of the day (or of the part before `until`), as (start, name), five minutes apart."""
+def is_ris():
+    return len(COLLECTOR) == 5 and COLLECTOR[:3] == "rrc" and COLLECTOR[3:].isdigit()
+
+
+def step_minutes():
+    """How far apart the update files of the collector are: five minutes at RIPE RIS, fifteen at RouteViews."""
+    return 5 if is_ris() else 15
+
+
+def rv_base():
+    return "bgpdata" if COLLECTOR == "route-views2" else f"{COLLECTOR}/bgpdata"
+
+
+def table_url(d):
+    """The table dump of 00:00 UTC of the day."""
+    if is_ris():
+        return f"{RIS}/{COLLECTOR}/{d:%Y.%m}/bview.{d:%Y%m%d}.0000.gz"
+    return f"{RV}/{rv_base()}/{d:%Y.%m}/RIBS/rib.{d:%Y%m%d}.0000.bz2"
+
+
+def update_url(d, name):
+    if is_ris():
+        return f"{RIS}/{COLLECTOR}/{d:%Y.%m}/{name}"
+    # the folder of the month of the file, from its name: a file of 00:00 written a minute early has the name of the day before
+    return f"{RV}/{rv_base()}/{name[8:12]}.{name[12:14]}/UPDATES/{name}"
+
+
+def osdf_base():
+    """The base URL of OSDF when its switch is on and the collector is there, otherwise None."""
+    if is_ris() or COLLECTOR in OSDF_SKIP:
+        return None
+    try:
+        with open(OSDF_SWITCH) as f:
+            u = f.read().strip().rstrip("/")
+    except OSError:
+        return None
+    return u if u.startswith("https://") else None
+
+
+def osdf_table_url(ob, d):
+    return f"{ob}/{COLLECTOR}/bgpdata/{d:%Y.%m}/RIBS/rib.{d:%Y%m%d}.0000.bz2"
+
+
+def cache_of(url):
+    """The host that served a transfer of OSDF (the cache the director sent us to), from curl's url_effective."""
+    m = re.match(r"https?://([^/:]+)", url.strip())
+    return m.group(1) if m else "?"
+
+
+def osdf_whole(path):
+    """A file from OSDF is taken only when it is bzip2 and reads to its end: never an error page or a cut file taken as data."""
+    with open(path, "rb") as f:
+        head = f.read(3)
+    return head == b"BZh" and whole(path)
+
+
+def fetch_table(d, path):
+    """The table of 00:00 UTC of the day into path: from OSDF when it is on and gives it whole, otherwise from the archive.
+    -> True, or False when the archive has none (fetch)."""
+    ob = osdf_base()
+    if ob:
+        r = subprocess.run(["curl", "-sS", "-f", "-L", "-A", UA, "--max-time", "1800"] + OSDF_CURL + ["-o", path + ".part",
+                           "-w", "%{url_effective}", osdf_table_url(ob, d)], capture_output=True, text=True)
+        if r.returncode == 0 and os.path.exists(path + ".part") and osdf_whole(path + ".part"):
+            os.replace(path + ".part", path)
+            log(f"{d}: table from OSDF ({cache_of(r.stdout)})")
+            return True
+        if os.path.exists(path + ".part"):
+            os.remove(path + ".part")
+        log(f"{d}: table not from OSDF (curl {r.returncode}, {cache_of(r.stdout)}): from the archive")
+    return fetch(table_url(d), path)
+
+
+def osdf_update_url(ob, d, name):
+    """On OSDF every collector, route-views2 too, is under COLLECTOR/bgpdata (16/12/2026); the archive has route-views2 at bgpdata."""
+    return f"{ob}/{COLLECTOR}/bgpdata/{name[8:12]}.{name[12:14]}/UPDATES/{name}"
+
+
+def update_names(d, until=None, limit=None, base=None):
+    """The update files of the day (or of the part before `until`), as (start, name), step_minutes() apart. With BASE, at
+    RouteViews, the names are checked against the index of the archive (rv_real_names)."""
     t = datetime(d.year, d.month, d.day)
     end = until or t + timedelta(days=1)
     names = []
     while t < end:
-        names.append((t, f"updates.{t:%Y%m%d.%H%M}.gz"))
-        t += timedelta(minutes=5)
+        names.append((t, f"updates.{t:%Y%m%d.%H%M}.{'gz' if is_ris() else 'bz2'}"))
+        t += timedelta(minutes=step_minutes())
+    if base and names and not is_ris():
+        names = rv_real_names(base, d, names)
     return names[:limit] if limit else names
 
 
+RV_NAME = re.compile(r"updates\.(\d{8}\.\d{4})\.bz2")
+RV_NEAR = timedelta(minutes=7)        # a file goes to the quarter from 7 minutes before it to 7 after (rv_real_names)
+
+
+def rv_listing(base, month, fresh):
+    """The names of the update files in the index of the UPDATES folder of a month ("YYYY.MM") at RouteViews, kept in
+    BASE/listings/MONTH.txt and fetched again while that copy is older than `fresh` (UTC). -> a set, or None when the archive
+    has no such folder (404) or no update file in it; another error is raised."""
+    keep = os.path.join(base, "listings", f"{month}.txt")
+    if os.path.exists(keep) and datetime.fromtimestamp(os.path.getmtime(keep), timezone.utc).replace(tzinfo=None) >= fresh:
+        with open(keep) as f:
+            return {x.strip() for x in f if x.strip()}
+    os.makedirs(os.path.dirname(keep), exist_ok=True)
+    page = keep + ".html"
+    # an index that does not come (the network, the server) stops the block, which the worker tries again 15 minutes later,
+    # as for an update file: with the names of the quarters only, the files off the quarter would be lost again
+    if not fetch(f"{RV}/{rv_base()}/{month}/UPDATES/", page):
+        log(f"index of {month}: none at RouteViews")
+        return None
+    with open(page, errors="replace") as f:
+        found = {m.group(0) for m in RV_NAME.finditer(f.read())}
+    os.remove(page)
+    if not found:
+        log(f"index of {month}: no update files in it")
+        return None
+    with open(keep + ".tmp", "w") as f:
+        f.write("".join(n + "\n" for n in sorted(found)))
+    os.replace(keep + ".tmp", keep)
+    return found
+
+
+def rv_real_names(base, d, names):
+    """RouteViews now and then writes an update file a minute or so off the quarter hour (updates.20241130.0914.bz2 in place
+    of 0915 at amsix.ams, updates.20261118.0401.bz2 in place of 0400 at route-views2.saopaulo), and at times a second, small
+    one next to the file of the quarter (updates.20260224.0014.bz2, 368 bytes, before 0015 at route-views.wide: the records of
+    the second 00:15:00, the ones of 0015 start at 00:15:01). Every file of the index of the archive is read, in the quarter
+    nearest to it (from 7 minutes before to 7 after: the last minutes of the day go to 00:00 of the next one), in the order of
+    the names. A quarter with no file keeps its name, and is counted as missing as before. Without the index of the month (404)
+    the names stay the quarters. Before 10/12/2026 only the quarters were read: a file off the quarter was counted as missing and lost."""
+    start, end = names[0][0], names[-1][0] + timedelta(minutes=step_minutes())
+    fresh = min(end + timedelta(hours=1), datetime.now(timezone.utc).replace(tzinfo=None))
+    files = {}
+    for month in sorted({f"{start - RV_NEAR:%Y.%m}", f"{start:%Y.%m}"}):     # the files of a day are in its month, or a minute before it
+        got = rv_listing(base, month, fresh)
+        if got is None:
+            if month == f"{start:%Y.%m}":
+                return names
+            continue
+        for m in map(RV_NAME.fullmatch, got):
+            if m:
+                files[datetime.strptime(m.group(1), "%Y%m%d.%H%M")] = m.group(0)
+    step = timedelta(minutes=step_minutes())
+    by_quarter = {}
+    for xt, x in files.items():
+        q = datetime(xt.year, xt.month, xt.day, xt.hour) + step * ((xt.minute + RV_NEAR.seconds // 60) // step_minutes())
+        if start <= q < end:
+            by_quarter.setdefault(q, []).append((xt, x))
+    out, off = [], []
+    for t, n in names:
+        here = sorted(by_quarter.get(t, []))
+        if not here:
+            out.append((t, n))
+            continue
+        for xt, x in here:
+            out.append((t, x))
+            if xt != t:
+                off.append(f"{x[8:21]} (in {t:%H%M})")
+    if off:
+        log(f"{d}: update files off the quarter: {', '.join(off)}")
+    return out
+
+
+# --follow: how long after its end a day is waited for, when the archive has nothing later than it, and when it has
+PATIENCE = timedelta(hours=float(os.environ.get("BACKFILL_PATIENCE_HOURS", "72")))
+SETTLED = timedelta(hours=6)
+# --follow: the block ends (its state kept, as with STOP) before the first day after this one; without it, it never ends
+PAUSE_AFTER = os.environ.get("BACKFILL_PAUSE_AFTER", "")
+UPDATE_NAME = re.compile(r"updates\.\d{8}\.\d{4}\.(?:gz|bz2)")
+
+
+def index_names(base, month, now):
+    """The names of the update files of a month ("YYYY.MM") that the archive has now. -> a set, empty when it has none."""
+    if not is_ris():
+        return rv_listing(base, month, now) or set()
+    page = os.path.join(base, f"index-{month}.html")
+    if not fetch(f"{RIS}/{COLLECTOR}/{month}/", page):
+        return set()
+    with open(page, errors="replace") as f:
+        found = set(UPDATE_NAME.findall(f.read()))
+    os.remove(page)
+    return found
+
+
+def day_state(base, d, now):
+    """-> (the update files of the day that the index of the archive has not, whether the index has files of an hour or more
+    after the day: the archive has gone on without them)."""
+    end = datetime(d.year, d.month, d.day) + timedelta(days=1)
+    have = set()
+    for month in sorted({f"{d:%Y.%m}", f"{end:%Y.%m}"}):
+        have |= index_names(base, month, now)
+    missing = [n for _, n in update_names(d, base=base) if n not in have]
+    after = f"updates.{end + timedelta(hours=1):%Y%m%d.%H%M}."
+    return missing, any(n >= after for n in have)
+
+
+def wait_for_day(base, d):
+    """--follow: a day is read whole, an hour after its end, when the archive has all its files, with the ROAs and the delegation
+    files of that day (until 29/12/2026 a day was read hour by hour, with the ones of the day before, and a ROA made in the day
+    was not known: its routes looked like hijacks). While some files are missing the day waits: they may come late, and a day
+    read without them would have a hole for good. After six hours it goes on without them when the archive has later files (they
+    are lost), after PATIENCE in any case. -> False when STOP is there."""
+    end = datetime(d.year, d.month, d.day) + timedelta(days=1)
+    if datetime.now(timezone.utc).replace(tzinfo=None) < end + timedelta(hours=1):
+        log(f"{d}: waiting for the day to end")
+        if not wait_until(base, end + timedelta(hours=1)):
+            return False
+    said = None
+    while True:
+        now = datetime.now(timezone.utc).replace(tzinfo=None)
+        missing, later = day_state(base, d, now)
+        if not missing:
+            return True
+        if (later and now - end >= SETTLED) or now - end >= PATIENCE:
+            log(f"{d}: read without {len(missing)} update files that the archive does not have")
+            return True
+        if said != len(missing):
+            log(f"{d}: {len(missing)} update files are not in the archive yet: waiting")
+            said = len(missing)
+        if not wait_until(base, now + timedelta(minutes=30)):
+            return False
+
+
+def whole(path):
+    """True when a gzip or bzip2 file reads to its end. A transfer cut halfway (curl 18) leaves a file that does not, and before
+    7/12/2026 such a file was taken as downloaded: mrt2records then stopped on it ("Compressed file ended") and so did the day."""
+    try:
+        with open(path, "rb") as f:
+            head = f.read(3)
+        op = gzip.open if head[:2] == b"\x1f\x8b" else bz2.open if head[:3] == b"BZh" else None
+        if op is None:                   # not compressed (an empty file of a part of the day with nothing): left to mrt2records
+            return True
+        with op(path, "rb") as f:
+            while f.read(1 << 22):
+                pass
+        return True
+    except (OSError, EOFError, ValueError):
+        return False
+
+
 def day_records(base, tmp, d, names, out):
-    """Some update files of the day (names from update_names) -> the record file out. -> (files read, files missing)."""
+    """Some update files of the day (names from update_names) -> the record file out. -> (files read, files missing).
+    Each file is written as NAME.part and takes its name only when it reads to its end; one that does not is fetched again, and
+    one that comes cut short at every attempt stops this part of the day."""
     names = [n for _, n in names]
     dl = os.path.join(tmp, "updates")
     os.makedirs(dl, exist_ok=True)
     cfg = os.path.join(tmp, "curl.cfg")
+    good, cut = set(), set()
+
+    def ready(n):
+        p = os.path.join(dl, n)
+        if n in good:
+            return True
+        if not os.path.exists(p):
+            return False
+        if whole(p):                     # a file left by a run of before is checked too
+            good.add(n)
+            return True
+        os.remove(p)
+        return False
+
+    ob = osdf_base()
+    if ob:
+        # one pass on OSDF, then the archive for the rest: a file OSDF does not give whole is neither missing nor cut here
+        todo = [n for n in names if not ready(n)]
+        if todo:
+            with open(cfg, "w") as f:
+                for n in todo:
+                    f.write(f'url = "{osdf_update_url(ob, d, n)}"\noutput = "{os.path.join(dl, n)}.part"\n')
+            r = subprocess.run(["curl", "-sS", "-f", "-L", "-A", UA, "--max-time", "600", "--remove-on-error"] + OSDF_CURL +
+                           ["--parallel", "--parallel-max", str(min(len(todo), 16)), "-w", "%{exitcode} %{http_code} %{url_effective}\n",
+                            "-K", cfg], capture_output=True, text=True)
+            got, bad = 0, []
+            for n in todo:
+                p = os.path.join(dl, n)
+                if not os.path.exists(p + ".part"):
+                    continue
+                if osdf_whole(p + ".part"):
+                    os.replace(p + ".part", p)
+                    good.add(n)
+                    got += 1
+                else:
+                    os.remove(p + ".part")
+                    bad.append(f"{n[8:21]} not whole")
+            fails = {}
+            for line in r.stdout.splitlines():      # the transfers that failed, counted by curl's code, HTTP code and cache
+                w = line.split(" ", 2)
+                if len(w) == 3 and w[0] != "0":
+                    k = f"curl {w[0]} http {w[1]} {cache_of(w[2])}"
+                    fails[k] = fails.get(k, 0) + 1
+            bad += [f"{c} x {k}" for k, c in sorted(fails.items())]
+            log(f"{d}: OSDF {got} of {len(todo)} update files" + (f" ({'; '.join(bad)})" if bad else ""))
+
     for attempt in range(4):
-        todo = [n for n in names if not os.path.exists(os.path.join(dl, n))]
+        todo = [n for n in names if not ready(n)]
         if not todo:
             break
         with open(cfg, "w") as f:
             for n in todo:
-                f.write(f'url = "{RIS}/{COLLECTOR}/{d:%Y.%m}/{n}"\noutput = "{os.path.join(dl, n)}"\n')
-        subprocess.run(["curl", "-sS", "-f", "-A", UA, "--retry", "3", "--max-time", "600", "--parallel", "--parallel-max", "2",
-                        "-K", cfg], capture_output=True, text=True)
+                f.write(f'url = "{update_url(d, n)}"\noutput = "{os.path.join(dl, n)}.part"\n')
+        subprocess.run(["curl", "-sS", "-f", "-L", "-A", UA, "--retry", "3", "--max-time", "600", "--remove-on-error",
+                        "--parallel", "--parallel-max", "2", "-K", cfg], capture_output=True, text=True)
+        for n in todo:
+            p = os.path.join(dl, n)
+            if os.path.exists(p + ".part"):
+                if whole(p + ".part"):
+                    os.replace(p + ".part", p)
+                    good.add(n)
+                else:
+                    os.remove(p + ".part")
+                    cut.add(n)
         time.sleep(5 * attempt)
+    # a file that came cut short every time is not taken as missing (that is for the files the archive does not have): the part
+    # of the day stops, and the worker tries it again later, as it did before with the file left cut
+    if cut - good:
+        shutil.rmtree(dl)
+        raise RuntimeError(f"{d}: {', '.join(sorted(cut - good))}: cut short at every attempt")
     have = [os.path.join(dl, n) for n in names if os.path.exists(os.path.join(dl, n)) and os.path.getsize(os.path.join(dl, n)) > 0]
     if not have:                     # a part of the day when the collector wrote nothing
         shutil.rmtree(dl)
@@ -247,6 +555,9 @@ def main():
     a = ap.parse_args()
     global COLLECTOR
     COLLECTOR = a.collector
+    if not is_ris():
+        global UA
+        UA = UA_RV
     base = os.path.abspath(a.base)
     if a.follow and a.until:
         ap.error("--follow has no --until: it never ends")
@@ -321,6 +632,12 @@ def run_days(a, base, first, name_of_block, block, work, tmp, archive, done, don
         if stopped(base):       # touch BASE/STOP: the workers end after the day they are reading
             log("STOP is there: ending")
             return False
+        if a.follow and PAUSE_AFTER and key > PAUSE_AFTER:
+            log(f"paused before {key} (BACKFILL_PAUSE_AFTER)")
+            return False
+        if a.follow and not wait_for_day(base, d):
+            log("STOP is there: ending")
+            return False
         # a day takes some hundreds of megabytes while it is read (update files, records, ROAs, table): on a small disk the
         # worker waits (it tries the block again every 15 minutes) instead of filling it
         free = shutil.disk_usage(base).free
@@ -339,9 +656,17 @@ def run_days(a, base, first, name_of_block, block, work, tmp, archive, done, don
         # holds one part and not a whole day. The detector keeps its state from one part to the next, and its incidents are
         # added to the file of the day, the same lines in the same order as in one reading. day.json says how far a day that
         # was stopped had come, so that it goes on from there.
-        names = update_names(d, partial, a.limit_files)
-        step = max(1, a.chunk_hours) * 12
-        chunks = [names[j:j + step] for j in range(0, len(names), step)] or [[]]
+        names = update_names(d, partial, a.limit_files, base)
+        # the parts by the hour of the quarter (at RouteViews a quarter may have two files, rv_real_names): the same parts as
+        # by the count of the names when each quarter has one, so that day.json of a day stopped before 10/12/2026 still fits
+        day0 = datetime(d.year, d.month, d.day)
+        chunks = []
+        for t, n in names:
+            k = int((t - day0).total_seconds() // (max(1, a.chunk_hours) * 3600))
+            while len(chunks) <= k:
+                chunks.append([])
+            chunks[k].append((t, n))
+        chunks = [c for c in chunks if c] or [[]]
         acc = os.path.join(work, "day_incidents.jsonl.part")
         prog_file = os.path.join(block, "day.json")
         prog = json.load(open(prog_file)) if os.path.exists(prog_file) else {}
@@ -362,15 +687,6 @@ def run_days(a, base, first, name_of_block, block, work, tmp, archive, done, don
             if c < prog["chunks"]:
                 continue
             last_part = c == len(chunks) - 1
-            # --follow: a part is read once RIPE RIS has published its update files (the last one is written five minutes
-            # after its name; BACKFILL_FOLLOW_DELAY more for the archive to have it)
-            if a.follow and part:
-                ready = part[-1][0] + timedelta(minutes=5) + FOLLOW_DELAY
-                if datetime.now(timezone.utc).replace(tzinfo=None) < ready:
-                    log(f"{d}: waiting for {ready:%H:%M} UTC to read {part[0][0]:%H:%M}-{part[-1][0]:%H:%M}")
-                    if not wait_until(base, ready):
-                        log("STOP is there: ending")
-                        return False
             ce = int(part[0][0].replace(tzinfo=timezone.utc).timestamp()) if part else epoch
             cname = f"records_{ce}"
             rec = os.path.join(work, "data", cname + ".jsonl.gz")

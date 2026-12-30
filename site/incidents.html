@@ -23,22 +23,22 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/style.css?v=1.122.1">
-<script src="/incidents.js?v=1.122.1" defer></script>
-<script src="/asnames.js?v=1.122.1" defer></script>
-<script src="/status-checks.js?v=1.122.1" defer></script>
-<script src="/footer.js?v=1.122.1" defer></script>
+<link rel="stylesheet" href="/style.css?v=1.123.0">
+<script src="/incidents.js?v=1.123.0" defer></script>
+<script src="/asnames.js?v=1.123.0" defer></script>
+<script src="/status-checks.js?v=1.123.0" defer></script>
+<script src="/footer.js?v=1.123.0" defer></script>
 </head>
 <body class="area-inc">
 <a class="skip" href="#main">Skip to main content</a>
 <header class="wrap masthead">
   <div class="top">
-    <p class="back"><a class="brandlink" href="/" title="Back to ASPA Explorer"><img class="brand" src="/img/logo-mark.svg?v=1.122.1" alt="" width="40" height="40"><span>ASPA Explorer</span></a></p>
+    <p class="back"><a class="brandlink" href="/" title="Back to ASPA Explorer"><img class="brand" src="/img/logo-mark.svg?v=1.123.0" alt="" width="40" height="40"><span>ASPA Explorer</span></a></p>
     <nav class="topnav" aria-label="Main"><a class="sect a-look" href="/network.html">Look up</a><a class="sect a-adopt" href="/statistics.html">Adoption</a><a class="sect a-now" href="/now.html">Right now</a><a class="sect a-inc" href="/incidents.html" aria-current="page">Incidents</a><a class="minor" href="/guide.html">Guide</a><a class="minor" href="/examples.html">Examples</a><a class="minor" href="/api.html">API</a><a class="minor" href="/status.html">Status</a></nav>
   </div>
   <div class="pagetop">
     <h1>Incidents</h1>
-    <p class="lede">What the ASPAs say about the routing incidents that our detectors find in the BGP updates of RIPE RIS, and how many networks would have to publish an ASPA to catch them.</p>
+    <p class="lede">What the ASPAs say about the routing incidents that our detectors find in the BGP updates of RIPE RIS and RouteViews, and how many networks would have to publish an ASPA to catch them.</p>
     <p class="lede">How many of the routes that the ASPAs prove Invalid come from an ASPA that forgot a provider: <a href="/false-positives.html">False positives</a>.</p>
   </div>
   <p class="meta" id="meta"><span class="busy">Loading data</span></p>
@@ -58,7 +58,7 @@
 
   <section aria-labelledby="inc-days-title" id="inc-days" hidden>
     <h2 id="inc-days-title" class="subhead">Day by day, since the first ASPA</h2>
-    <p class="hint">One bar for each day, from 12 October 2023, the day of the first ASPA, to yesterday. A day with no bar has not been read yet: the days before the recorder was started are being read from the archive of RIPE RIS, a few each day and the newest first, so the oldest days come last. The chart opens on the last week: the buttons and the two dates choose another time window, back to the first day, and so does a drag of the pointer over the chart, from the first day wanted to the last one.</p>
+    <p class="hint">One bar for each day, from 12 October 2023, the day of the first ASPA, to yesterday. A day with no bar has not been read, or comes before the first day of the collector. The chart opens on the last week: the buttons and the two dates choose another time window, back to the first day, and so does a drag of the pointer over the chart, from the first day wanted to the last one.</p>
     <div class="histctl">
       <label>Show
         <select id="inc-days-metric"></select>
@@ -147,10 +147,11 @@
       <li><strong>An incident is a candidate.</strong> It is a group of updates that one of our detectors flagged, seen by the peers of one collector: not a verdict on any network (no AS number is published here), and not an incident of the Internet. The types that the detectors do not see are missing from the counts; the table of coverage below says which.</li>
       <li><strong>Invalid, Unknown, Valid</strong> are the verdicts of the downstream ASPA procedure on the AS paths that the incident kept: Invalid when the ASPAs prove the path wrong, Unknown when ASPAs are missing, Valid when the hops attested from the two ends cover the whole path (one lateral hop may sit between them). <em>ASPAs of the time</em> are the ASPAs known when the incident began: the newest state of the history of the ASPAs seen by then, never one seen later. Until 15 October 2026 that history is the daily archive of the RIPE NCC, one state a day taken in the early morning, and since then the job of this site, every hour. When an ASPA of the paths changed between the look before the incident and its end, in a way that changes the verdict, the history cannot say which state held: the incident keeps the verdict of the ASPAs known at its start, and the page says how many there are and between which two numbers the count of the Invalid lies. An ASPA judges the AS path, so a wrong origin, flapping and mass withdrawals, which have little or no path, are not expected to be Invalid.</li>
       <li><strong>Complete ASPAs</strong> is the best case: every network publishes the providers that CAIDA infers for it. The valley detector uses the same relationships, so for those incidents the column agrees by construction and measures nothing about ASPA; the ASPAs of the time and the chart are what tells.</li>
-      <li><strong>The period</strong> is yours to choose. <em>Everything</em> and the single years add up the days read so far, each day on its own: the leaking networks (FP and PV in the table) are judged within the day, and complete ASPAs come from the CAIDA file of the month. <em>The last 30 days</em> is one window, read as a whole: there a network is a persistent valley when its leaks begin in 12 different hours of the whole window, so the lines FP, PV, UL and LL differ from the sum of the days. A day is the UTC day its incidents ended. The days before 6 December 2026 come from the archive of RIPE RIS, a month at a time (eleven days at a time from 23 October): an incident that was still open at the end of one of these parts may be counted again in the next one.</li>
+      <li><strong>The period</strong> is yours to choose. <em>Everything</em> and the single years add up the days read so far, each day on its own: the leaking networks (FP and PV in the table) are judged within the day, and complete ASPAs come from the CAIDA file of the month. <em>The last 30 days</em> is one window, read as a whole: there a network is a persistent valley when its leaks begin in 12 different hours of the whole window, so the lines FP, PV, UL and LL differ from the sum of the days. A day is the UTC day its incidents ended. For rrc00 the days before 6 December 2026 come from the archive of RIPE RIS, a month at a time (eleven days at a time from 23 October); the other collectors are read from the archives of RIPE RIS and RouteViews in the same way: an incident that was still open at the end of one of these parts may be counted again in the next one.</li>
       <li><strong>The time frame</strong> is the one under the title: the updates that one collector received between those two times, in UTC. An incident is counted when it has ended (after 15 minutes without updates), so the last minutes of each file are added with the next one. The page is built once a day from the incident files of the last 30 days: with little data the numbers describe a short window, not the Internet.</li>
     </ul>
     <p class="hint" id="inc-sources"></p>
+    <p class="hint">Updates: the collectors of <a href="https://ris.ripe.net/" target="_blank" rel="noopener">RIPE RIS<span class="sr-only"> (opens in a new tab)</span></a> and those of <a href="https://www.routeviews.org/" target="_blank" rel="noopener">RouteViews<span class="sr-only"> (opens in a new tab)</span></a>, the project of the Network Startup Resource Center at the University of Oregon, whose data is used under CC BY 4.0, DOI <a href="https://doi.org/10.7264/1y7v-2d90" target="_blank" rel="noopener">10.7264/1y7v-2d90<span class="sr-only"> (opens in a new tab)</span></a>.</p>
     <p>The types of incident, which of them the detectors can observe, and how the detectors did on five known incidents are explained in <a href="/guide.html#incidents">the guide</a>. How many of the Invalid routes come from an ASPA that forgot a provider, and how soon the networks fix it, is on the page <a href="/false-positives.html">False positives</a>.</p>
   </section></details>
 
