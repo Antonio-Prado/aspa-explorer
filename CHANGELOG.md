@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 Each version is a tag, and its release, with these notes, is on [GitHub](https://github.com/Antonio-Prado/aspa-explorer/releases).
 A few numbers were deployed and folded into the next release without a tag of their own (1.13.0, 1.14.0, 1.16.0, 1.17.0, 1.18.3, 1.20.1, 1.20.2, 1.39.3, 1.43.9, whose changes are in 1.43.10, 1.58.0, whose changes are in 1.58.1, and 1.95.0, corrected by 1.95.1 the same hour), and 1.23.2 was not used.
 
+## [1.123.1] - 2026-12-30
+
+### Fixed
+
+- The incidents of 17 collectors of RIPE RIS (rrc04, rrc05, rrc06, rrc07, rrc10, rrc11, rrc13, rrc14, rrc15, rrc16, rrc18, rrc20, rrc21, rrc22, rrc23, rrc24 and rrc26) are read again from 1 November to 29 December 2026, and their history has the new days. From 25 November these collectors were read hour by hour while the day was going on, with the ROAs of the day before: a route whose ROA had been made on that day was counted as a prefix hijack (PRH). From 1 to 5 December the links were also compared with the relationships of CAIDA of November, because the file of December was not out yet. In these 59 days the prefix hijacks of the 17 collectors are 1,435,035 and not 1,518,648 (5.5% fewer), all the incidents 47,202,339 and not 47,369,012 (0.4% fewer), and the Invalid ones 3,423,143 and not 3,425,713 (0.1% fewer). The days that had been read whole, until 24 November and from 28 to 29 November, are the same as before, byte by byte.
+- From today these collectors are read a whole day at a time, an hour after it ends, with the ROAs of the day itself, as those of RouteViews are. rrc01, rrc03, rrc12, rrc19 and rrc25 are being read again too, and their days are replaced as they are done. rrc00 has its own recorder, which refreshes the ROAs during the day, and does not change.
+
+### Known limits
+
+- The first days of a month are read with the relationships of CAIDA of the month before, until the file of the month is published.
+
 ## [1.123.0] - 2026-12-30
 
 ### Added
