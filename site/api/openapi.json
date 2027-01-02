@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "ASPA Explorer API",
-    "version": "1.123.3",
+    "version": "1.124.0",
     "description": "ASPA objects validated by Routinator at rpki.ping6.it, their history and quality, for any AS. Open data, read-only, no key. Best effort, with no guarantee of any kind: the data can be late, incomplete or wrong, and whoever uses it is expected to check it on their own.",
     "contact": {
       "email": "antonio.prado@dei.unipd.it"
@@ -1023,6 +1023,339 @@
                     },
                     "differences_total": {
                       "type": "integer"
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotBuilt"
+          }
+        }
+      }
+    },
+    "/api/v1/manifests.json": {
+      "get": {
+        "operationId": "getManifestsJson",
+        "summary": "The manifests of the RPKI: validity and reissue",
+        "description": "Every hour: the last manifest of each CA that the Routinator of this site accepted (scripts/build-manifests.mjs).",
+        "responses": {
+          "200": {
+            "description": "The file",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "generated": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "reissues_since": {
+                      "type": "string",
+                      "format": "date-time",
+                      "description": "when the count of the reissues begins (eight days at most)"
+                    },
+                    "counts": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "valid": {
+                          "type": "integer"
+                        },
+                        "invalid": {
+                          "type": "integer"
+                        },
+                        "missing": {
+                          "type": "integer"
+                        },
+                        "stale": {
+                          "type": "integer"
+                        },
+                        "premature": {
+                          "type": "integer"
+                        }
+                      },
+                      "description": "the manifests of the last validation by state, from the metrics of Routinator",
+                      "additionalProperties": true
+                    },
+                    "total": {
+                      "type": "object",
+                      "properties": {
+                        "manifests": {
+                          "type": "integer"
+                        },
+                        "aspas": {
+                          "type": "integer",
+                          "description": "ASPAs that the manifests list"
+                        },
+                        "roas": {
+                          "type": "integer"
+                        },
+                        "hosts": {
+                          "type": "integer",
+                          "description": "names of the servers on which they are published"
+                        },
+                        "valid_hours": {
+                          "type": "object",
+                          "properties": {
+                            "p5": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "median": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "p95": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            }
+                          },
+                          "description": "from thisUpdate to nextUpdate",
+                          "additionalProperties": true
+                        },
+                        "left_hours": {
+                          "type": "object",
+                          "properties": {
+                            "p5": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "median": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            }
+                          },
+                          "description": "what is left now",
+                          "additionalProperties": true
+                        },
+                        "reissued": {
+                          "type": "object",
+                          "properties": {
+                            "seen": {
+                              "type": "integer"
+                            },
+                            "same_objects": {
+                              "type": "integer",
+                              "description": "with the same files and hashes as before, the CRL left out"
+                            },
+                            "after_expiry": {
+                              "type": "integer",
+                              "description": "signed when the old one had already expired"
+                            },
+                            "left_hours": {
+                              "type": "object",
+                              "properties": {
+                                "p5": {
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                },
+                                "median": {
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "description": "what was left of the old manifest",
+                              "additionalProperties": true
+                            },
+                            "every_hours": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            }
+                          },
+                          "description": "the manifests seen signed again since reissues_since",
+                          "additionalProperties": true
+                        }
+                      },
+                      "additionalProperties": true
+                    },
+                    "groups": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "manifests": {
+                            "type": "integer"
+                          },
+                          "aspas": {
+                            "type": "integer",
+                            "description": "ASPAs that the manifests list"
+                          },
+                          "roas": {
+                            "type": "integer"
+                          },
+                          "hosts": {
+                            "type": "integer",
+                            "description": "names of the servers on which they are published"
+                          },
+                          "valid_hours": {
+                            "type": "object",
+                            "properties": {
+                              "p5": {
+                                "type": [
+                                  "number",
+                                  "null"
+                                ]
+                              },
+                              "median": {
+                                "type": [
+                                  "number",
+                                  "null"
+                                ]
+                              },
+                              "p95": {
+                                "type": [
+                                  "number",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "description": "from thisUpdate to nextUpdate",
+                            "additionalProperties": true
+                          },
+                          "left_hours": {
+                            "type": "object",
+                            "properties": {
+                              "p5": {
+                                "type": [
+                                  "number",
+                                  "null"
+                                ]
+                              },
+                              "median": {
+                                "type": [
+                                  "number",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "description": "what is left now",
+                            "additionalProperties": true
+                          },
+                          "reissued": {
+                            "type": "object",
+                            "properties": {
+                              "seen": {
+                                "type": "integer"
+                              },
+                              "same_objects": {
+                                "type": "integer",
+                                "description": "with the same files and hashes as before, the CRL left out"
+                              },
+                              "after_expiry": {
+                                "type": "integer",
+                                "description": "signed when the old one had already expired"
+                              },
+                              "left_hours": {
+                                "type": "object",
+                                "properties": {
+                                  "p5": {
+                                    "type": [
+                                      "number",
+                                      "null"
+                                    ]
+                                  },
+                                  "median": {
+                                    "type": [
+                                      "number",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "description": "what was left of the old manifest",
+                                "additionalProperties": true
+                              },
+                              "every_hours": {
+                                "type": [
+                                  "number",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "description": "the manifests seen signed again since reissues_since",
+                            "additionalProperties": true
+                          }
+                        },
+                        "description": "one for each of those who run the CAs",
+                        "additionalProperties": true
+                      }
+                    },
+                    "bands": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "up_to_hours": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ],
+                            "description": "null: longer than the band before"
+                          },
+                          "manifests": {
+                            "type": "integer"
+                          },
+                          "aspas": {
+                            "type": "integer"
+                          },
+                          "roas": {
+                            "type": "integer"
+                          }
+                        },
+                        "additionalProperties": true
+                      },
+                      "description": "by validity of the manifest"
+                    },
+                    "trust_anchors": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "ta": {
+                            "type": "string"
+                          },
+                          "valid_days": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ]
+                          },
+                          "left_days": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ]
+                          }
+                        },
+                        "additionalProperties": true
+                      }
                     }
                   },
                   "additionalProperties": true

@@ -1,4 +1,4 @@
-# nginx on the host of the validators: serves the ASPAs that Fort writes (output.aspa in fort-config.json) to the host of
+# nginx on the host of the validators: serves the ASPAs that Fort writes (output.aspa in fort-config.json) and the manifests to the host of
 # the site, which compares them with the other validators and publishes them. Install as /usr/local/etc/nginx/nginx.conf
 # on that host. The port is open to the host of the site only (pf), as the API of Routinator; the certificate is the one
 # of Routinator, and the script that installs it on renewal must reload nginx too.
@@ -24,6 +24,11 @@ http {
 
         location = /fort/aspa.json {
             alias /var/db/fort/output/aspa.json;
+            add_header Cache-Control "no-cache" always;
+        }
+        # the manifests of the store of Routinator, summed up every hour (scripts/build-manifests.mjs, manifests.cron)
+        location = /manifests.json {
+            alias /var/db/aspa-manifests/manifests.json;
             add_header Cache-Control "no-cache" always;
         }
         location / { return 404; }

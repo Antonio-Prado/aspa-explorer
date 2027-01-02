@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Right now · ASPA Explorer</title>
-<meta name="description" content="What the routes, the validators and the RTR caches show now: invalid announcements as they happen, the valleys of the day, four validators compared, and the RTR sessions as a router sees them.">
+<meta name="description" content="What the routes, the validators and the RTR caches show now: invalid announcements as they happen, the valleys of the day, five validators compared, the manifests of the RPKI, and the RTR sessions as a router sees them.">
 <meta name="author" content="Antonio Prado">
 <link rel="canonical" href="https://aspa.ping6.it/now.html">
 <meta name="theme-color" content="#2a78d6">
@@ -14,7 +14,7 @@
 <meta property="og:site_name" content="ASPA Explorer">
 <meta property="og:locale" content="en_GB">
 <meta property="og:title" content="Right now · ASPA Explorer">
-<meta property="og:description" content="What the routes, the validators and the RTR caches show now: invalid announcements as they happen, the valleys of the day, four validators compared, and the RTR sessions as a router sees them.">
+<meta property="og:description" content="What the routes, the validators and the RTR caches show now: invalid announcements as they happen, the valleys of the day, five validators compared, the manifests of the RPKI, and the RTR sessions as a router sees them.">
 <meta property="og:url" content="https://aspa.ping6.it/now.html">
 <meta property="og:image" content="https://aspa.ping6.it/og.png">
 <meta property="og:image:width" content="1200">
@@ -23,26 +23,27 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/style.css?v=1.123.3">
-<script src="/asnames.js?v=1.123.3" defer></script>
-<script src="/ui.js?v=1.123.3" defer></script>
-<script src="/verify.js?v=1.123.3" defer></script>
-<script src="/live.js?v=1.123.3" defer></script>
-<script src="/leaks.js?v=1.123.3" defer></script>
-<script src="/invalid.js?v=1.123.3" defer></script>
-<script src="/validators.js?v=1.123.3" defer></script>
-<script src="/rtr-anomaly.js?v=1.123.3" defer></script>
-<script src="/rtr.js?v=1.123.3" defer></script>
-<script src="/status-checks.js?v=1.123.3" defer></script>
-<script src="/peek.js?v=1.123.3" defer></script>
-<script src="/now.js?v=1.123.3" defer></script>
-<script src="/footer.js?v=1.123.3" defer></script>
+<link rel="stylesheet" href="/style.css?v=1.124.0">
+<script src="/asnames.js?v=1.124.0" defer></script>
+<script src="/ui.js?v=1.124.0" defer></script>
+<script src="/verify.js?v=1.124.0" defer></script>
+<script src="/live.js?v=1.124.0" defer></script>
+<script src="/leaks.js?v=1.124.0" defer></script>
+<script src="/invalid.js?v=1.124.0" defer></script>
+<script src="/validators.js?v=1.124.0" defer></script>
+<script src="/manifests.js?v=1.124.0" defer></script>
+<script src="/rtr-anomaly.js?v=1.124.0" defer></script>
+<script src="/rtr.js?v=1.124.0" defer></script>
+<script src="/status-checks.js?v=1.124.0" defer></script>
+<script src="/peek.js?v=1.124.0" defer></script>
+<script src="/now.js?v=1.124.0" defer></script>
+<script src="/footer.js?v=1.124.0" defer></script>
 </head>
 <body class="area-now">
 <a class="skip" href="#main">Skip to main content</a>
 <header class="wrap masthead">
   <div class="top">
-    <p class="back"><a class="brandlink" href="/" title="Back to ASPA Explorer"><img class="brand" src="/img/logo-mark.svg?v=1.123.3" alt="" width="40" height="40"><span>ASPA Explorer</span></a></p>
+    <p class="back"><a class="brandlink" href="/" title="Back to ASPA Explorer"><img class="brand" src="/img/logo-mark.svg?v=1.124.0" alt="" width="40" height="40"><span>ASPA Explorer</span></a></p>
     <nav class="topnav" aria-label="Main"><a class="sect a-look" href="/network.html">Look up</a><a class="sect a-adopt" href="/statistics.html">Adoption</a><a class="sect a-now" href="/now.html" aria-current="page">Right now</a><a class="sect a-inc" href="/incidents.html">Incidents</a><a class="minor" href="/guide.html">Guide</a><a class="minor" href="/examples.html">Examples</a><a class="minor" href="/api.html">API</a><a class="minor" href="/status.html">Status</a></nav>
   </div>
   <div class="pagetop">
@@ -52,12 +53,13 @@
 </header>
 
 <main class="wrap" id="main" tabindex="-1">
-  <nav class="jump" id="now-jump" aria-label="On this page"><a href="#inv-title">Invalid announcements</a> · <a href="#leaks-title">Valleys today</a> · <a href="#val-title">Validators compared</a> · <a href="#rtr-title">RTR caches</a></nav>
+  <nav class="jump" id="now-jump" aria-label="On this page"><a href="#inv-title">Invalid announcements</a> · <a href="#leaks-title">Valleys today</a> · <a href="#val-title">Validators compared</a> · <a href="#mft-title">Manifests</a> · <a href="#rtr-title">RTR caches</a></nav>
   <div class="tiles glance" id="now-glance" hidden></div>
   <div class="tabs" role="tablist" aria-label="Right now" id="now-tabs" hidden>
     <button type="button" role="tab" class="tab" id="tab-inv" aria-controls="now-inv" aria-selected="true" tabindex="0">Invalid announcements</button>
     <button type="button" role="tab" class="tab" id="tab-leaks" aria-controls="now-leaks" aria-selected="false" tabindex="-1">Valleys today</button>
     <button type="button" role="tab" class="tab" id="tab-val" aria-controls="now-val" aria-selected="false" tabindex="-1">Validators compared</button>
+    <button type="button" role="tab" class="tab" id="tab-mft" aria-controls="now-mft" aria-selected="false" tabindex="-1">Manifests</button>
     <button type="button" role="tab" class="tab" id="tab-rtr" aria-controls="now-rtr" aria-selected="false" tabindex="-1">RTR caches</button>
   </div>
 
@@ -154,6 +156,44 @@
       </table>
     </section>
     <p class="hint" id="val-note"></p>
+  </section>
+
+  <section class="nowpanel" id="now-mft" role="tabpanel" aria-labelledby="mft-title">
+    <h2 id="mft-title">Manifests</h2>
+    <p class="hint">Every certification authority (CA) of the RPKI signs a manifest: the list of all that it publishes, its ASPAs among them, with a hash of each file. A validator uses only what a current manifest lists. A manifest is valid for hours or days, so the CA has to sign a new one before it expires, even when nothing has changed.</p>
+    <p class="hint" id="mft-sub"><span class="busy">Loading</span></p>
+    <div class="tiles" id="mft-tiles"></div>
+    <div id="mft-table">
+      <h3 class="subhead">How long they last, and when they are signed again</h3>
+      <section class="card table-wrap" tabindex="0" aria-label="Table of the manifests by who runs the CA">
+        <table class="checks live">
+          <caption class="sr-only">Manifests by who runs the CA: how many, the ASPAs that they list, for how long they are valid, how often they are signed again and the time that the old one still had</caption>
+          <thead><tr><th scope="col">CA run by</th><th scope="col" class="num">Manifests</th><th scope="col" class="num">ASPAs</th><th scope="col">Valid for</th><th scope="col">Signed again<br>every</th><th scope="col">Time left<br>at that point</th></tr></thead>
+          <tbody id="mft-rows"></tbody>
+        </table>
+      </section>
+      <p class="hint">Typical values (medians). <a href="/guide.html#manifests">How they are measured</a>.</p>
+    </div>
+    <section class="card pad prose" aria-labelledby="mft-security">
+      <h3 id="mft-security">What signing again protects, and what it does not</h3>
+      <p>A signature says who made an object, not whether it is the latest one. A manifest that expires, and is signed again, is what tells a validator that its copy is recent. For how long it is valid is a choice between two risks.</p>
+      <h4>A long validity: an old copy can pass for the current one</h4>
+      <p>Whoever runs a repository, or sits on the way to it, cannot forge a manifest, but can hold back the new one and keep serving the old (<a href="https://www.rfc-editor.org/rfc/rfc7132.html#section-4.4" target="_blank" rel="noopener">RFC 7132, section 4.4<span class="sr-only"> (opens in a new tab)</span></a>, for the repository; <a href="https://www.rfc-editor.org/rfc/rfc8182.html#section-4.3" target="_blank" rel="noopener">RFC 8182, section 4.3<span class="sr-only"> (opens in a new tab)</span></a>, for the way). A validator has to refuse a manifest older than the one it has, because the number and the date have to grow (<a href="https://www.rfc-editor.org/rfc/rfc9286.html#section-4.2.1" target="_blank" rel="noopener">RFC 9286, section 4.2.1<span class="sr-only"> (opens in a new tab)</span></a>). But when nothing newer arrives, it sees nothing wrong until that one expires: the same section of RFC 7132 leaves each CA to weigh that risk against the work. Until then a withdrawn ASPA stays in use and a new one stays unseen. With ASPA this can even turn a good route Invalid: a customer adds a provider, the validator still has the list without it, and the routes through the new provider fail the check.<span id="mft-long"></span></p>
+      <h4>A short validity: little time to repair</h4>
+      <p>When a CA or its repository stops, its manifests expire, and the validators stop using what they list (<a href="https://www.rfc-editor.org/rfc/rfc9286.html#section-6.3" target="_blank" rel="noopener">RFC 9286, sections 6.3<span class="sr-only"> (opens in a new tab)</span></a> and <a href="https://www.rfc-editor.org/rfc/rfc9286.html#section-6.6" target="_blank" rel="noopener">6.6<span class="sr-only"> (opens in a new tab)</span></a>). Most routes then fall back to NotFound, for the ROAs, and to Unknown, for the ASPAs: the traffic goes on, and nobody is told. Some can become Invalid, when a ROA of another CA still covers the prefix for another origin. The time left when a manifest is signed again is the least that there is to notice the fault and repair it.<span id="mft-left"></span> It is also how long an attacker has to hold out: the <a href="https://www.usenix.org/conference/usenixsecurity22/presentation/hlavacek" target="_blank" rel="noopener">Stalloris attack<span class="sr-only"> (opens in a new tab)</span></a> (2022) kept the validators from fetching until the objects expired, and the protection was off.</p>
+      <h4>Signed by a machine, every day</h4>
+      <p>A manifest that lasts a day needs a CA key that is online and signs without anybody looking. Each manifest also has a key of its own, used once and then destroyed (<a href="https://www.rfc-editor.org/rfc/rfc9286.html#section-5.1" target="_blank" rel="noopener">RFC 9286, section 5.1<span class="sr-only"> (opens in a new tab)</span></a>), so there is little to steal there; the key of the CA is another matter, because it can sign a new ASPA as well. And a recent signature says that the CA is running, not that what it lists is right: a wrong ASPA is signed again as regularly as the others.<span id="mft-same"></span></p>
+      <p>The trust anchors, at the top of the tree, do the opposite: their key is meant to stay offline (<a href="https://www.rfc-editor.org/rfc/rfc8630.html#section-2.3" target="_blank" rel="noopener">RFC 8630, section 2.3<span class="sr-only"> (opens in a new tab)</span></a>), so their manifests last for weeks or months<span id="mft-ta"></span>. The risk there is the appointment. AFRINIC missed it on 6 April 2019, and its manifest expired; on 18 November 2026 the RIPE NCC signed its certificate again on a machine whose clock was ahead, and some validators lost its whole tree for a quarter of an hour (<a href="https://github.com/Antonio-Prado/aspa-explorer/blob/main/docs/rpki-chain-incidents.md" target="_blank" rel="noopener">both incidents, with their sources<span class="sr-only"> (opens in a new tab)</span></a>).</p>
+      <h4>When the signing itself goes wrong</h4>
+      <p>A validator ignores every file that the manifest does not list (<a href="https://www.rfc-editor.org/rfc/rfc9286.html#section-6" target="_blank" rel="noopener">RFC 9286, section 6<span class="sr-only"> (opens in a new tab)</span></a>), so an error in the manifest removes objects that are perfectly good. In November 2020 a bug left an entry out of some manifests of ARIN, and about 180 ROAs disappeared for 36 hours (<a href="https://github.com/Antonio-Prado/aspa-explorer/blob/main/docs/rpki-chain-incidents.md" target="_blank" rel="noopener">the incident, with its sources<span class="sr-only"> (opens in a new tab)</span></a>). The files and the manifest also have to change together (<a href="https://www.rfc-editor.org/rfc/rfc9286.html#section-5.2" target="_blank" rel="noopener">RFC 9286, section 5.2<span class="sr-only"> (opens in a new tab)</span></a>): a validator that reads halfway finds files that do not match, and has to go on with its old copy. And a manifest number that jumps by mistake to the largest value leaves no number for the next one: some validators would then refuse every new manifest, and for a trust anchor there was no easy way out until <a href="https://www.rfc-editor.org/rfc/rfc9981.html#section-2" target="_blank" rel="noopener">RFC 9981<span class="sr-only"> (opens in a new tab)</span></a> (May 2026).</p>
+      <h4>What you can do</h4>
+      <ul>
+        <li>If you run a validator, read its warnings about missing and expired manifests: the routers do not show them.</li>
+        <li>If you run your own CA, set an alert on a manifest that was not signed again when it should, well before it expires.</li>
+        <li>If you changed your ASPA, check that <a href="#val-title">more than one validator</a> has the new one.</li>
+      </ul>
+      <p class="hint">What has a link is what the source says; the rest is our reading. The numbers are our measurements.</p>
+    </section>
   </section>
 
   <section class="nowpanel" id="now-rtr" role="tabpanel" aria-labelledby="rtr-title">

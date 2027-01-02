@@ -1,8 +1,8 @@
 'use strict';
 
-// The Right now page: its four parts are four tabs, and the less used tables of each part are closed under "deeper"
-// boxes. Without this script the four parts are shown one after the other, with the line of links at the top.
-// A link to a part (#inv-title, #leaks-title, #val-title, #rtr-title, or the older #invalid, #leaks, #validators, #rtr),
+// The Right now page: its five parts are five tabs, and the less used tables of each part are closed under "deeper"
+// boxes. Without this script they are shown one after the other, with the line of links at the top.
+// A link to a part (#inv-title, #leaks-title, #val-title, #mft-title, #rtr-title, or the older #invalid, #leaks, #validators, #rtr),
 // or to anything inside one, selects its tab and opens the box it is in; choosing a tab puts its part in the address,
 // so that the address can be shared.
 (function () {
@@ -57,8 +57,8 @@
     window.addEventListener('hashchange', () => fromHash(true));
   });
 
-  // One number for each part, above the tabs: a visitor sees the state of the four at once, and a press on one opens its
-  // tab. The four files are the ones that the parts read (the browser has them already, or is fetching them).
+  // One number for each part, above the tabs: a visitor sees the state of all at once, and a press on one opens its
+  // tab. The files are the ones that the parts read (the browser has them already, or is fetching them).
   function glance(open) {
     const box = $('now-glance');
     if (!box) return;
@@ -77,12 +77,13 @@
       b.addEventListener('click', () => open(tab));
       return b;
     };
-    Promise.all(['invalid', 'leaks', 'validators', 'rtr'].map((n) => getJson(`/api/v1/${n}.json`))).then(([inv, leaks, val, rtr]) => {
+    Promise.all(['invalid', 'leaks', 'validators', 'manifests', 'rtr'].map((n) => getJson(`/api/v1/${n}.json`))).then(([inv, leaks, val, mft, rtr]) => {
       const tiles = [];
       const p = inv && inv.profile;
       if (p && Number.isFinite(p.invalid_share)) tiles.push(tile('tab-inv', 'Invalid announcements', `${p.invalid_share.toFixed(2)}%`, `of the announcements since ${inv.from}`));
       if (leaks && Number.isFinite(leaks.places)) tiles.push(tile('tab-leaks', 'Valleys today', fmt.format(leaks.places), "places of valley in today's tables"));
       if (val && Number.isFinite(val.identical) && val.customers) tiles.push(tile('tab-val', 'Validators compared', `${fmt.format(val.identical)} of ${fmt.format(val.customers)}`, `ASPAs are the same in the ${(val.sources || []).length} validators`));
+      if (mft && mft.total && mft.total.manifests) tiles.push(tile('tab-mft', 'Manifests', fmt.format(mft.total.manifests), `half are valid for ${Math.round(mft.total.valid_hours.median)} hours or less`));
       const caches = rtr && Array.isArray(rtr.caches) ? rtr.caches : [];
       if (caches.length) {
         const up = caches.filter((c) => c.session && c.session.connected).length;

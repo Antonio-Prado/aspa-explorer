@@ -1006,3 +1006,11 @@ details.deeper > summary .q { margin-left: 0.6rem; color: var(--ink-2); font-siz
 .linechart .ctip .crow b { color: var(--ink); }
 .linechart .ctip .crow span { grid-column: 2; }
 #inv-chart, #rtr-chart, #rtr-changes { min-height: 0; }
+
+/* the Manifests tab of the Right now page: numbers, a table and a text to read */
+#now-mft .tiles { margin-top: 0.75rem; }
+#now-mft .prose { margin-top: 1.25rem; }
+#now-mft .prose > h3:first-child { margin-top: 0; }
+#now-mft .prose h4 { margin: 1.25rem 0 0.35rem; }
+#now-mft .prose h4 + p, #now-mft .prose h4 + ul { margin-top: 0; }
+#now-mft th[scope="row"] .hint { font-weight: 400; }

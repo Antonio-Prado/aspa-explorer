@@ -23,7 +23,7 @@ const FIX = join(here, 'fixtures', 'a11y');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.pdf': 'application/pdf' };
 const FIXTURE_OF = (p) => {
   if (p === '/data/aspas.json' || p === '/data/status.json') return p.slice(1);
-  if (/^\/api\/v1\/(adoption|leaks|validators|meta|leaks-history|status-history|trends|resources|invalid|status-months|relations|incidents)\.json$/.test(p)) return p.slice(1);
+  if (/^\/api\/v1\/(adoption|leaks|validators|manifests|meta|leaks-history|status-history|trends|resources|invalid|status-months|relations|incidents)\.json$/.test(p)) return p.slice(1);
   const archive = /^\/api\/v1\/archive\/(events|history|visibility)\.json$/.exec(p);
   if (archive) return `gitlab/${archive[1]}.json`;
   if (/^\/api\/v1\/as\/\d+$/.test(p)) return 'api/v1/as.json';
@@ -110,8 +110,8 @@ for (const [name, path] of PAGES) {
           await page.waitForTimeout(300);
         }
         if (name === 'now') {
-          // four tabs, each with its closed boxes: show every panel and open every box, so that axe checks all of them
-          if ((await page.locator('#now-tabs [role="tab"]').count()) !== 4) extra.push('now: the page has not 4 tabs');
+          // five tabs, each with its closed boxes: show every panel and open every box, so that axe checks all of them
+          if ((await page.locator('#now-tabs [role="tab"]').count()) !== 5) extra.push('now: the page has not 5 tabs');
           if (await page.locator('#now-tabs').isHidden()) extra.push('now: the tabs are not shown');
           await page.evaluate(() => {
             for (const p of document.querySelectorAll('[role="tabpanel"]')) p.hidden = false;

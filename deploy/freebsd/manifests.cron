@@ -1,0 +1,5 @@
+# Crontab of the user of Routinator on the host of the validator (crontab -u routinator -e): the manifests in its store, summed up every
+# hour for the Manifests tab of the Right now page. At minute 50, because build-validators.mjs copies the file at minute 5 (MANIFESTS).
+# Before: install -d -o routinator -g routinator -m 755 /var/db/aspa-manifests, and scripts/build-manifests.mjs in
+# /usr/local/libexec/aspa-manifests. METRICS is the address on which Routinator answers (http-listen).
+50 * * * * METRICS=http://192.0.2.20:8323/metrics /usr/bin/nice -n 10 /usr/local/bin/node /usr/local/libexec/aspa-manifests/build-manifests.mjs /var/routinator/stored /var/db/aspa-manifests/manifests.json /var/db/aspa-manifests/state.json >/var/db/aspa-manifests/last.log 2>&1

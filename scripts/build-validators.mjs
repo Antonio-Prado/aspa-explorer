@@ -11,7 +11,8 @@
 // FORT_ASPA, the URL or file of Fort's output.aspa (default https://rpki.ping6.it:8324/fort/aspa.json, open to this host only);
 // SECOND_ROUTINATOR, the address of a second Routinator (https://rpki.example.net: its /jsonext and /api/v1/status are read,
 // once each for a run), and SECOND_ROUTINATOR_NAME, how the page calls it; ASPA_STATUS, the URL of the status of the first
-// (default: status.json next to ASPA_DATA), read for its version.
+// (default: status.json next to ASPA_DATA), read for its version; MANIFESTS, the address of the file that scripts/build-manifests.mjs
+// writes next to the validator, copied as it is next to OUT_FILE (manifests.json, served as /api/v1/manifests.json).
 import { readFile, writeFile, rename } from 'node:fs/promises';
 import { join, dirname } from 'node:path';
 import net from 'node:net';
@@ -155,6 +156,14 @@ async function main() {
     await writeFile(`${copy}.tmp`, f.text);
     await rename(`${copy}.tmp`, copy);
   } catch (err) { console.error(`fort: ${err.message}`); sources.push({ id: 'fort', name: SOURCES[1].name, built: null, count: null, failed: null, error: err.message }); }
+  if (process.env.MANIFESTS) {
+    try {
+      const text = await (await get(process.env.MANIFESTS)).text(), copy = join(dirname(out), 'manifests.json');
+      if (!(JSON.parse(text).total || {}).manifests) throw new Error('no manifests in the file');
+      await writeFile(`${copy}.tmp`, text);
+      await rename(`${copy}.tmp`, copy);
+    } catch (err) { console.error(`manifests: ${err.message}`); }                    // the copy of before stays, with its time
+  }
   for (const s of SOURCES.slice(2)) {
     try {
       // the console of rpki-client is slow at times and drops a connection now and then: up to three tries, a pause between them
