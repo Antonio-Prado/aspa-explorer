@@ -31,7 +31,7 @@
 <table>
   <tr>
     <td width="50%"><img src="assets/screenshots/home-light.jpg" alt="The home page: the network of the visitor first (here AS3333, no ASPA yet), the search with the other tools next to it, the ASPAs validated today and the four areas of the site"></td>
-    <td width="50%"><img src="assets/screenshots/now-dark.jpg" alt="The Right now page in the dark theme: one number for each of its four parts above the tabs, and the share of invalid announcements by hour with the value of the hour under the pointer"></td>
+    <td width="50%"><img src="assets/screenshots/now-dark.jpg" alt="The Right now page in the dark theme: one number for each of its five parts above the tabs, and the share of invalid announcements by hour with the value of the hour under the pointer"></td>
   </tr>
   <tr>
     <td align="center"><sub>Home: the network you are on, then the search and the four areas</sub></td>
