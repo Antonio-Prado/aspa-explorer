@@ -17,10 +17,13 @@ export const WHAT = {
   serial_stale: 'the cache answers but its serial has not advanced', serial_advancing: 'the serial of the cache advances again',
   data_stale: 'the data of the cache has not changed for longer than it usually does',
   data_regressed: 'the cache went back to data that it had served before',
+  no_session: 'the monitor has no session with the cache', session_back: 'the session with the cache is open again',
   apart: 'the cache holds a different number of records from the other caches', apart_over: 'the cache is back in line with the other caches',
 };
 // a cache further from the median of the others than a fault needs (`apart.beyond` in rtr.json) is told when it has been so for this long
 export const APART_AFTER = 3 * 3600e3;
+// a cache with which the monitor has had no session for this long is told
+export const DOWN_AFTER = 3600e3;
 export const MAX_LINES = 10;
 
 const at = (a) => Date.parse(a && a.at);
@@ -59,7 +62,8 @@ function counts(a, k, muted) {
 export function worthTelling(a, muted = []) {
   if (a && a.category === 'structural' && muted.includes(a.trigger)) return null;
   // the monitor's own word on data that stopped changing (RAVEN, from the fingerprint of the set): the stall of the serial, which
-  // this service already tells once for each stall (watchRtr), is the same fact, and one message is enough
+  // this service already tells once for each stall (watchRtr), is the same fact, and one message is enough; when the data stands
+  // still because there is no session at all, that is told as such (watchRtr again)
   if (a && a.category === 'structural' && a.trigger === 'data_stale') return null;
   if (!a || a.category !== 'statistical') return a;
   const z = a.z && typeof a.z === 'object' ? a.z : {};
@@ -84,8 +88,14 @@ export function watchRtr(doc, saved) {
   const oldStale = saved && saved.stale && typeof saved.stale === 'object' ? saved.stale : {};
   const oldTold = saved && saved.told && typeof saved.told === 'object' ? saved.told : {};
   const oldApart = saved && saved.apart && typeof saved.apart === 'object' ? saved.apart : {};
-  const next = {}, stale = {}, told = {}, apart = {}, events = [];
+  const oldDown = saved && saved.down && typeof saved.down === 'object' ? saved.down : null;
+  const next = {}, stale = {}, told = {}, apart = {}, down = {}, events = [];
   const when = doc && Number.isFinite(Date.parse(doc.generated)) ? doc.generated : new Date().toISOString();
+  // Without the metrics of a monitor (`from_metrics` false) the file says how its telemetry ended, which is the monitor that was
+  // stopped, not the cache: such a cache is not counted. When at least half of the caches have no session at the same time, the cause
+  // is `ours` (the network of the monitor): the operator is told, the people who run the caches are not (forContact).
+  const watched = caches.filter((c) => c.session && c.session.from_metrics !== false), off = watched.filter((c) => c.session.connected === false);
+  const ours = watched.length > 2 && off.length * 2 >= watched.length;
   for (const c of caches) {
     const list = c.anomalies && Array.isArray(c.anomalies.list) ? c.anomalies.list.filter((a) => Number.isFinite(at(a))) : [];
     const newest = list.reduce((m, a) => Math.max(m, at(a)), 0);
@@ -124,9 +134,30 @@ export function watchRtr(doc, saved) {
         apart[c.id].told = true;
       }
     } else if (was && was.told) events.push({ at: when, ...of(c), severity: 'medium', category: 'structural', trigger: 'apart_over' });
+    // The cache with which the monitor has no session: told once when it has been so for DOWN_AFTER, and once when it is over. A cache
+    // that lets the session open and has nothing to send drops it at each try, so what ends it is a sync later than its start, not a
+    // session seen open. What was already so for that long when a cache is first looked at is not news, as for the serial; its end is.
+    const gone = oldDown && oldDown[c.id] && typeof oldDown[c.id] === 'object' ? oldDown[c.id] : null;
+    const synced = Date.parse(c.last_sync && c.last_sync.at);
+    if (!watched.includes(c)) { if (gone) down[c.id] = gone; continue; }          // its monitor says nothing now: as it was
+    if (off.includes(c) || (gone && synced <= Date.parse(gone.since))) {
+      // the later of the last event of the connection and the last sync: a drop that the telemetry missed is not older than its data
+      const start = Math.max(...[Date.parse(c.session.since), synced].filter(Number.isFinite));
+      const d = gone ? { ...gone } : { since: Number.isFinite(start) ? new Date(start).toISOString() : when, told: false };
+      const long = passed(Date.parse((!ours && d.from) || d.since), Date.parse(when), DOWN_AFTER);
+      if (!gone && long && !(oldDown && seen !== null)) d.told = true;
+      else if (long && (ours ? !d.told : d.told !== true)) {
+        const others = watched.length - 1, up = others - off.filter((x) => x !== c).length;
+        events.push({ at: when, ...of(c), severity: 'high', category: 'structural', trigger: 'no_session', since: d.since, reached: { up, of: others }, ...(ours ? { ours } : {}) });
+        d.told = ours ? 'ours' : true;
+      }
+      if (ours && d.told !== true) d.from = when;       // once the network is back, the hour of the cache itself starts again
+      down[c.id] = d;
+    } else if (gone && gone.told) events.push({ at: when, ...of(c), severity: 'medium', category: 'structural', trigger: 'session_back', since: gone.since, ...(gone.told === 'ours' ? { ours: true } : {}) });
   }
-  if (!old) return { events: [], saved: { last: next, stale, told, apart } };
-  return { events: events.sort((a, b) => at(a) - at(b)), saved: { last: next, stale, told, apart } };
+  const kept = { last: next, stale, told, apart, down };
+  if (!old) return { events: [], saved: kept };
+  return { events: events.sort((a, b) => at(a) - at(b)), saved: kept };
 }
 
 const utc = (s) => new Date(s).toISOString().replace(/\.\d+Z$/, '').replace('T', ' ') + ' UTC';
@@ -176,6 +207,13 @@ export async function addAddresses(events, resolve = (h) => lookup(h, { all: tru
 function partsOf(a) {
   const what = WHAT[a.trigger] || a.trigger || 'something in the sync';
   if (a.trigger === 'serial_stale') return { core: `${what}${a.since ? ` since ${utc(a.since)}` : ''}${a.hours ? ` (more than ${a.hours} hours)` : ''}`, tail: 'The validator behind it, or the node of it that answers this session, has stopped publishing or stalled: its routers keep old data without an alarm.' };
+  if (a.trigger === 'no_session') {
+    const r = a.reached || {}, n = Number.isFinite(r.of) ? r.of : 0;
+    return { core: `the monitor has had no session with the cache${a.since ? ` since ${utc(a.since)}` : ''}`, tail: a.ours
+      ? `${n - r.up} of the other ${n} caches followed have none either: the cause is likely the network of the monitor, not the cache.`
+      : `The cache may be off, have no data to serve, or not let in the address of the monitor: from here they look alike.${n ? ` The monitor has a session with ${r.up === n ? 'all' : `${r.up} of`} the other ${n} caches followed.` : ''}` };
+  }
+  if (a.trigger === 'session_back') return { core: `${what}${a.since ? ` (there was none since ${utc(a.since)})` : ''}`, tail: '' };
   if (a.trigger === 'serial_advancing' || a.trigger === 'apart_over') return { core: what, tail: '' };
   if (a.trigger === 'apart') {
     const p = a.apart || {}, n = (v, unit) => `${Math.abs(v).toLocaleString('en-US')} ${unit}${Math.abs(v) === 1 ? '' : 's'} ${v < 0 ? 'fewer' : 'more'}`;
@@ -228,9 +266,9 @@ export function rtrSubject(events, more = false) {
 // EPISODE_LONGEST from its first message at the latest. A fault of a session does not wait: it is sent as it is found (`urgent`).
 export const EPISODE_QUIET = 90 * 60e3;
 export const EPISODE_LONGEST = 6 * 3600e3;
-// what is kept: the syncs out of the ordinary (the statistical anomalies), the cache next to the others, and the two recoveries;
+// what is kept: the syncs out of the ordinary (the statistical anomalies), the cache next to the others, and the recoveries;
 // anything else is a fault of a session and is sent at once, also a kind that this file does not know yet
-const KEPT_STRUCTURAL = ['apart', 'apart_over', 'serial_advancing'];
+const KEPT_STRUCTURAL = ['apart', 'apart_over', 'serial_advancing', 'session_back'];
 export const urgent = (e) => Boolean(e) && e.category !== 'statistical' && !KEPT_STRUCTURAL.includes(e.trigger);
 
 // saved: what this function returned the previous time (null: no episode is open). events: the anomalies of this poll, oldest first.
@@ -272,7 +310,7 @@ export function episode(saved, events, now, { quiet = EPISODE_QUIET, longest = E
 const span = (ms) => (ms % 3600e3 === 0 ? `${ms / 3600e3} hour${ms === 3600e3 ? '' : 's'}` : `${Math.round(ms / 60e3)} minutes`);
 // the sentence under the first message of an episode
 export const episodeNote = (quiet = EPISODE_QUIET, longest = EPISODE_LONGEST) =>
-  `The anomalies that follow are kept and come in one message when the episode is over: after ${span(quiet)} without a new one, or ${span(longest)} from this message. A fault of a session (a reset, an error, records against the protocol, a serial that stops, a return to older data) is still sent at once.`;
+  `The anomalies that follow are kept and come in one message when the episode is over: after ${span(quiet)} without a new one, or ${span(longest)} from this message. A fault of a session (a reset, an error, records against the protocol, a serial that stops, a return to older data, a cache without a session) is still sent at once.`;
 
 // The lines of the message that closes an episode: how many anomalies came after its first message and why they come now, then the
 // anomalies cache by cache (in the order in which the caches were first touched), each on one line: the time, how grave, the fact.
@@ -315,11 +353,12 @@ export const contactCaches = (topic) => {
 
 // The events of the caches `ids`, each with what the other caches followed did at about the same time: `also`, the names of the ones
 // with an anomaly worth telling within `windowMs` of it, and `others`, how many other caches are followed. An anomaly that other
-// caches share comes from upstream of the cache (a registry, a repository), one that it has alone is its own.
+// caches share comes from upstream of the cache (a registry, a repository), one that it has alone is its own. What comes from the
+// network of the monitor (`ours`, watchRtr) is not for them.
 export function forContact(events, ids, doc, windowMs = 20 * 60e3) {
   const caches = doc && Array.isArray(doc.caches) ? doc.caches : [];
   const others = caches.filter((c) => !ids.includes(c.id));
-  return events.filter((e) => ids.includes(e.cache_id)).map((e) => ({
+  return events.filter((e) => ids.includes(e.cache_id) && !e.ours).map((e) => ({
     ...e,
     others: others.length,
     also: others.filter((c) => ((c.anomalies && c.anomalies.list) || []).some((a) => Math.abs(at(a) - at(e)) <= windowMs && worthTelling(a, Array.isArray(c.alerts_muted) ? c.alerts_muted : []))).map((c) => c.name || c.id),
@@ -361,7 +400,7 @@ export const describeContactEvent = (e, named = null) => {
   const also = Array.isArray(e.also) ? e.also : [];
   const n = Number.isFinite(e.others) ? e.others : 0;
   // a state of the cache, not a sync: what the others did in those minutes says nothing about it
-  if (!n || ['apart', 'apart_over', 'serial_stale', 'serial_advancing'].includes(e.trigger)) return describeRtrEvent(e, named);
+  if (!n || ['apart', 'apart_over', 'serial_stale', 'serial_advancing', 'no_session', 'session_back'].includes(e.trigger)) return describeRtrEvent(e, named);
   return `${describeRtrEvent(e, named)} ${also.length
     ? `At about the same time ${also.length} of the other ${n} caches followed here had an anomaly too (${also.join(', ')}): the cause is likely upstream of your cache.`
     : `None of the other ${n} caches followed here had an anomaly at about that time.`}`;

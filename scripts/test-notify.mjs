@@ -17,7 +17,7 @@ import { checkReport, shell, headTags, newId, ID_RE, LIMITS, legacyIdOk, LEGACY_
 import { watchStatus, describeStatusEvent, statusSubject, MONITOR } from '../notifier/status.mjs';
 import { makeVerifier, MAX_PATH, MAX_TEXT } from '../notifier/verify.mjs';
 import { watchRtr, describeRtrEvent, describeRtrEvents, rtrSubject, MAX_LINES, worthTelling } from '../notifier/rtr.mjs';
-import { APART_AFTER, WHAT as RTR_WHAT } from '../notifier/rtr.mjs';
+import { APART_AFTER, DOWN_AFTER, WHAT as RTR_WHAT } from '../notifier/rtr.mjs';
 import { contactTopic, contactCaches, forContact, periodOf, describeContactEvent, describeContactEvents, contactSubject, CONTACT_A_DAY, splitEndpoint, machineOf, addAddresses } from '../notifier/rtr.mjs';
 import { run as contactRun } from '../notifier/contact.mjs';
 import { episode, urgent, episodeNote, describeRtrDigest, rtrMessage, RTR_ABOUT, EPISODE_QUIET, EPISODE_LONGEST, DIGEST_PER_CACHE } from '../notifier/rtr.mjs';
@@ -1304,7 +1304,7 @@ await test('rtr: the first poll takes note, a new anomaly is announced once, an 
   assert.deepEqual(second.saved.last, { routinator: Date.parse(a2.at) });
   assert.deepEqual(watchRtr({ anomalies: { list: [a2, a1] } }, second.saved).events, []);
   assert.deepEqual(watchRtr({}, second.saved).events, []);                           // a file without anomalies, or broken
-  assert.deepEqual(watchRtr(null, null), { events: [], saved: { last: {}, stale: {}, told: {}, apart: {} } });
+  assert.deepEqual(watchRtr(null, null), { events: [], saved: { last: {}, stale: {}, told: {}, apart: {}, down: {} } });
   assert.equal(watchRtr({ anomalies: { list: [{ at: 'never' }, a1] } }, { last: 0 }).events.length, 1);   // the state of 1.58 (one number) still works
   // several caches: each has its own memory, and the events say which cache
   const two = { caches: [{ id: 'routinator', name: 'Routinator of this site', anomalies: { list: [a1] } }, { id: 'cloudflare', name: 'Cloudflare', anomalies: { list: [] } }] };
@@ -1677,7 +1677,7 @@ await test('rtr episodes: the message that closes one says the anomalies cache b
   assert.equal(rtrSubject([out], true), 'ASPA Explorer: one more anomaly in the RTR session with the validator (high)');
   assert.equal(rtrSubject([apart, { ...apart }], true), 'ASPA Explorer: 2 more anomalies in the RTR session with the validator');
   assert.equal(rtrSubject([out, apart]), 'ASPA Explorer: 2 anomalies in the RTR session with the validator (high)');            // the other messages, as before
-  assert.equal(episodeNote(), 'The anomalies that follow are kept and come in one message when the episode is over: after 90 minutes without a new one, or 6 hours from this message. A fault of a session (a reset, an error, records against the protocol, a serial that stops, a return to older data) is still sent at once.');
+  assert.equal(episodeNote(), 'The anomalies that follow are kept and come in one message when the episode is over: after 90 minutes without a new one, or 6 hours from this message. A fault of a session (a reset, an error, records against the protocol, a serial that stops, a return to older data, a cache without a session) is still sent at once.');
   assert.equal(EPISODE_QUIET, 90 * 60e3);
 });
 
@@ -1700,6 +1700,76 @@ await test('rtr episodes: an anomaly after the quiet time ends the episode and o
   const day = episode({ since: t0, last: t0 + 270 * M, held: [e1] }, [], t0 + 360 * M - 400);
   assert.deepEqual(day, { send: [{ events: [e1], closes: 'quiet', since: t0 }], saved: null });
   assert.deepEqual(episode({ since: t0, last: t0 + 300 * M, held: [e1] }, [], t0 + 360 * M - 400).send, [{ events: [e1], closes: 'longest', since: t0 }]);
+});
+
+await test('rtr without a session: told after an hour and when it is back, once each; a monitor that is stopped or a network that is ours is not the cache', () => {
+  const H = (h, m = 0) => `2026-12-28T${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:00Z`;
+  // `offs`: the caches without a session, each with the time it dropped; every other one synced at the time of the file
+  const file = (generated, offs = {}, over = {}) => ({ generated, caches: ['a', 'b', 'c', 'd', 'e'].map((id) => ({
+    id, name: id.toUpperCase(), endpoint: '192.0.2.1:3323', anomalies: { list: [] }, last_sync: { at: offs[id] || generated },
+    session: { connected: !offs[id], from_metrics: true, serial_stale: false, since: offs[id] || H(0) }, ...(over[id] || {}) })) });
+  const run = (first) => { let st = watchRtr(first, null).saved; return (doc) => { const r = watchRtr(doc, JSON.parse(JSON.stringify(st))); st = r.saved; return r.events; }; };
+  const what = (ev) => ev.map((x) => [x.trigger, x.cache_id, x.since ? x.since.slice(11, 16) : null, Boolean(x.ours)]);
+  assert.equal(DOWN_AFTER, 3600e3);
+
+  // one cache: nothing before the hour, one message after it, nothing more for days, one message when a new sync comes
+  let step = run(file(H(10)));
+  assert.deepEqual(step(file(H(10, 50), { a: H(10, 47) })), []);
+  assert.deepEqual(step(file(H(11, 40), { a: H(10, 47) })), []);
+  const gone = step(file(H(11, 50), { a: H(10, 47) }));
+  assert.deepEqual(what(gone), [['no_session', 'a', '10:47', false]]);
+  assert.equal(urgent(gone[0]), true);
+  assert.equal(describeRtrEvent(gone[0]), 'High anomaly on A (192.0.2.1, port 3323) at 2026-12-28 11:50:00 UTC: the monitor has had no session with the cache since 2026-12-28 10:47:00 UTC. The cache may be off, have no data to serve, or not let in the address of the monitor: from here they look alike. The monitor has a session with all the other 4 caches followed.');
+  assert.equal(describeContactEvent({ ...gone[0], others: 4, also: [] }), describeRtrEvent(gone[0]));
+  assert.equal(forContact(gone, ['a'], file(H(11, 50))).length, 1);
+  assert.deepEqual(step(file(H(23), { a: H(10, 47) })), []);
+  // the session opens and brings nothing (the cache has no data yet), then drops again: the same outage
+  assert.deepEqual(step(file(H(23, 10), {}, { a: { last_sync: { at: H(10, 37) } } })), []);
+  assert.deepEqual(step(file(H(23, 20), { a: H(23, 11) }, { a: { last_sync: { at: H(10, 37) }, session: { connected: false, from_metrics: true, since: H(23, 11) } } })), []);
+  const back = step(file(H(23, 30)));
+  assert.deepEqual(what(back), [['session_back', 'a', '10:47', false]]);
+  assert.equal(urgent(back[0]), false);
+  assert.equal(describeRtrEvent(back[0]), 'Medium anomaly on A (192.0.2.1, port 3323) at 2026-12-28 23:30:00 UTC: the session with the cache is open again (there was none since 2026-12-28 10:47:00 UTC).');
+  assert.deepEqual(step(file(H(23, 40))), []);
+
+  // a drop shorter than an hour is not told, nor is its end
+  step = run(file(H(10)));
+  assert.deepEqual(step(file(H(10, 10), { a: H(10, 5) })), []);
+  assert.deepEqual(step(file(H(10, 20))), []);
+
+  // already so for hours when it is first looked at (also with a state saved before this alert): not news, its end is
+  for (const first of [null, { last: { a: 0, b: 0, c: 0, d: 0, e: 0 }, stale: {}, told: {}, apart: {} }]) {
+    const r = watchRtr(file(H(20), { a: H(10, 47) }), first);
+    assert.deepEqual(r.events, []);
+    assert.deepEqual(watchRtr(file(H(23), { a: H(10, 47) }), r.saved).events, []);
+    assert.deepEqual(what(watchRtr(file(H(23, 10)), r.saved).events), [['session_back', 'a', '10:47', false]]);
+  }
+  // the service was stopped while the cache dropped: told at its first poll
+  step = run(file(H(10)));
+  assert.deepEqual(what(step(file(H(15), { a: H(10, 47) }))), [['no_session', 'a', '10:47', false]]);
+
+  // the monitor of a cache is stopped (no metrics): nothing is said of the cache, and an outage told before stays told
+  step = run(file(H(10)));
+  const stopped = { a: { session: { connected: false, from_metrics: false, since: H(10, 5) } } };
+  assert.deepEqual(step(file(H(10, 10), {}, stopped)), []);
+  assert.deepEqual(step(file(H(15), {}, stopped)), []);
+
+  // half of the caches or more at once: the network of the monitor. The operator is told after the hour, the contacts are not; a
+  // cache that stays without a session when the others are back has an hour of its own before its contact is told
+  step = run(file(H(10)));
+  const all = { a: H(10, 5), b: H(10, 5), c: H(10, 5) };
+  for (const m of [10, 20, 30, 40, 50]) assert.deepEqual(step(file(H(10, m), all)), []);
+  const net = step(file(H(11, 10), all));
+  assert.deepEqual(what(net), [['no_session', 'a', '10:05', true], ['no_session', 'b', '10:05', true], ['no_session', 'c', '10:05', true]]);
+  assert.match(describeRtrEvent(net[0]), /2 of the other 4 caches followed have none either: the cause is likely the network of the monitor, not the cache\.$/);
+  assert.deepEqual(forContact(net, ['a'], file(H(11, 10), all)), []);
+  assert.deepEqual(step(file(H(11, 20), all)), []);
+  const part = step(file(H(11, 30), { a: H(10, 5) }));
+  assert.deepEqual(what(part), [['session_back', 'b', '10:05', true], ['session_back', 'c', '10:05', true]]);
+  assert.deepEqual(forContact(part, ['b'], file(H(11, 30))), []);
+  assert.deepEqual(step(file(H(12, 10), { a: H(10, 5) })), []);
+  assert.deepEqual(what(step(file(H(12, 20), { a: H(10, 5) }))), [['no_session', 'a', '10:05', false]]);
+  assert.deepEqual(what(step(file(H(12, 30)))), [['session_back', 'a', '10:05', false]]);
 });
 
 await test('rtr episodes: what the watcher itself finds: the serial that stops goes at once, the cache next to the others and the recoveries wait', () => {
