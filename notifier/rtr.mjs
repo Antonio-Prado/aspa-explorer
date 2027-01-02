@@ -133,7 +133,12 @@ export function watchRtr(doc, saved) {
         events.push({ at: when, ...of(c), severity: 'medium', category: 'structural', trigger: 'apart', since: apart[c.id].since, apart: { vrp: c.apart.vrp, aspa: c.apart.aspa, others: c.apart.others, beyond: c.apart.beyond } });
         apart[c.id].told = true;
       }
-    } else if (was && was.told) events.push({ at: when, ...of(c), severity: 'medium', category: 'structural', trigger: 'apart_over' });
+    } else if (was && was.told) {
+      // A cache that is not compared now (no session with it, or too few others to compare it with) is not back in line: what was told
+      // stays told, and its end is said when the cache is compared again and is in line.
+      if (c.apart) events.push({ at: when, ...of(c), severity: 'medium', category: 'structural', trigger: 'apart_over' });
+      else apart[c.id] = was;
+    }
     // The cache with which the monitor has no session: told once when it has been so for DOWN_AFTER, and once when it is over. A cache
     // that lets the session open and has nothing to send drops it at each try, so what ends it is a sync later than its start, not a
     // session seen open. What was already so for that long when a cache is first looked at is not news, as for the serial; its end is.

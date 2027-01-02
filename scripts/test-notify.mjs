@@ -1548,6 +1548,16 @@ await test('rtr: a cache that stays apart from the others is told once after thr
   assert.deepEqual(r.events, []);
   r = watchRtr(doc(770 + APART_AFTER / 60e3, far), r.saved);
   assert.equal(r.events.length, 1);
+  // told, and then its session drops: it is not compared (`apart` null), which is not being back in line. Still apart when it comes
+  // back: said already; in line: told once
+  const told = r.saved;
+  r = watchRtr(doc(1000, null), told);
+  assert.deepEqual([r.events, r.saved.apart], [[], told.apart]);
+  r = watchRtr(doc(1010, far), r.saved);
+  assert.deepEqual(r.events, []);
+  r = watchRtr(doc(1020, null), r.saved);
+  r = watchRtr(doc(1030, { ...far, beyond: [] }), r.saved);
+  assert.deepEqual([r.events.map((e) => e.trigger), r.saved.apart], [['apart_over'], {}]);
   // a state saved before this version has no `apart`: the time starts now
   const older = watchRtr(doc(0, far), { last: { a: 0, old: 0 }, stale: {}, told: {} });
   assert.deepEqual([older.events, older.saved.apart.old.told], [[], false]);
@@ -1782,7 +1792,7 @@ await test('rtr episodes: what the watcher itself finds: the serial that stops g
   assert.deepEqual(step('2026-12-20T09:20:00Z', { session: { last_serial_change: '2026-12-20T09:15:00Z' } }), [['serial_advancing', 'structural', false]]);
   assert.deepEqual(step('2026-12-20T09:30:00Z', { apart: far }), []);
   assert.deepEqual(step('2026-12-20T12:30:00Z', { apart: far }), [['apart', 'structural', false]]);
-  assert.deepEqual(step('2026-12-20T12:40:00Z', {}), [['apart_over', 'structural', false]]);
+  assert.deepEqual(step('2026-12-20T12:40:00Z', { apart: { ...far, beyond: [] } }), [['apart_over', 'structural', false]]);
   // from the list of the monitor: records against the protocol and a session reset go at once, a sync out of the ordinary waits
   const listed = [
     { at: '2026-12-20T12:41:00Z', severity: 'high', category: 'structural', trigger: 'protocol_error', repeated: 3 },
