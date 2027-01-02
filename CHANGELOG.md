@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 Each version is a tag, and its release, with these notes, is on [GitHub](https://github.com/Antonio-Prado/aspa-explorer/releases).
 A few numbers were deployed and folded into the next release without a tag of their own (1.13.0, 1.14.0, 1.16.0, 1.17.0, 1.18.3, 1.20.1, 1.20.2, 1.39.3, 1.43.9, whose changes are in 1.43.10, 1.58.0, whose changes are in 1.58.1, and 1.95.0, corrected by 1.95.1 the same hour), and 1.23.2 was not used.
 
+## [1.125.0] - 2027-01-02
+
+### Added
+
+- The Manifests tab says how many ASPAs would still count after 12 hours, one day, two, three and seven, if a validator received nothing new from now on, by who runs the CA. Each ASPA is followed up to the trust anchor: it counts until the first manifest on the way expires. The same numbers, with the ROAs, are in `/api/v1/manifests.json` (`nothing_new`).
+- The text on security says that not every validator refuses a manifest older than the one it has: Fort does not yet (CVE-2024-56170).
+
 ## [1.124.0] - 2027-01-02
 
 ### Added

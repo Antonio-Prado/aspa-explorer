@@ -23,16 +23,16 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/style.css?v=1.124.0">
-<script src="/status-checks.js?v=1.124.0" defer></script>
-<script src="/asnames.js?v=1.124.0" defer></script>
-<script src="/footer.js?v=1.124.0" defer></script>
+<link rel="stylesheet" href="/style.css?v=1.125.0">
+<script src="/status-checks.js?v=1.125.0" defer></script>
+<script src="/asnames.js?v=1.125.0" defer></script>
+<script src="/footer.js?v=1.125.0" defer></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to main content</a>
 <header class="wrap masthead">
   <div class="top">
-    <p class="back"><a class="brandlink" href="/" title="Back to ASPA Explorer"><img class="brand" src="/img/logo-mark.svg?v=1.124.0" alt="" width="40" height="40"><span>ASPA Explorer</span></a></p>
+    <p class="back"><a class="brandlink" href="/" title="Back to ASPA Explorer"><img class="brand" src="/img/logo-mark.svg?v=1.125.0" alt="" width="40" height="40"><span>ASPA Explorer</span></a></p>
     <nav class="topnav" aria-label="Main"><a class="sect a-look" href="/network.html">Look up</a><a class="sect a-adopt" href="/statistics.html">Adoption</a><a class="sect a-now" href="/now.html">Right now</a><a class="sect a-inc" href="/incidents.html">Incidents</a><a class="minor" href="/guide.html" aria-current="page">Guide</a><a class="minor" href="/examples.html">Examples</a><a class="minor" href="/api.html">API</a><a class="minor" href="/status.html">Status</a></nav>
   </div>
   <h1>Guide</h1>
@@ -274,6 +274,7 @@
       <li><strong>Signed again every.</strong> The time between a manifest and the next one that the script sees, over the last eight days. If a CA signs twice in an hour, the two count as one. A CA also signs when it changes something, so this is not always its schedule.</li>
       <li><strong>Time left at that point.</strong> How long the old manifest was still valid when the new one was signed.</li>
       <li><strong>The same objects as before.</strong> The new manifest lists the same files with the same hashes; the revocation list, which is new every time, is left out.</li>
+      <li><strong>If nothing new arrived from now on.</strong> The ASPAs that would still count after 12 hours, one day, two, three and seven. Each one is followed up to the trust anchor, and it counts until the first manifest on the way expires. A CA with a manifest of a week, under a registry that signs for a day, lasts a day. The percentages move with the hour of the reading, because a registry signs many of its manifests together.</li>
     </ul>
     <p>The numbers are those of one validator: another one, which reads at other moments, can hold a few manifests more or fewer. The total is what the store holds and is still valid, so it can be a few dozen more than the valid manifests of the last run. The table says how often a group signs only when the script has seen about as many new manifests as the group has, which takes from some hours to a few days; before, it says <em>still measuring</em>. The rules are in <a href="https://www.rfc-editor.org/rfc/rfc9286.html" target="_blank" rel="noopener">RFC 9286<span class="sr-only"> (opens in a new tab)</span></a> and, for the manifest number, in <a href="https://www.rfc-editor.org/rfc/rfc9981.html" target="_blank" rel="noopener">RFC 9981<span class="sr-only"> (opens in a new tab)</span></a>. The same data is available as <a href="/api/v1/manifests.json">JSON</a>.</p>
 

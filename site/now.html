@@ -23,27 +23,27 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/style.css?v=1.124.0">
-<script src="/asnames.js?v=1.124.0" defer></script>
-<script src="/ui.js?v=1.124.0" defer></script>
-<script src="/verify.js?v=1.124.0" defer></script>
-<script src="/live.js?v=1.124.0" defer></script>
-<script src="/leaks.js?v=1.124.0" defer></script>
-<script src="/invalid.js?v=1.124.0" defer></script>
-<script src="/validators.js?v=1.124.0" defer></script>
-<script src="/manifests.js?v=1.124.0" defer></script>
-<script src="/rtr-anomaly.js?v=1.124.0" defer></script>
-<script src="/rtr.js?v=1.124.0" defer></script>
-<script src="/status-checks.js?v=1.124.0" defer></script>
-<script src="/peek.js?v=1.124.0" defer></script>
-<script src="/now.js?v=1.124.0" defer></script>
-<script src="/footer.js?v=1.124.0" defer></script>
+<link rel="stylesheet" href="/style.css?v=1.125.0">
+<script src="/asnames.js?v=1.125.0" defer></script>
+<script src="/ui.js?v=1.125.0" defer></script>
+<script src="/verify.js?v=1.125.0" defer></script>
+<script src="/live.js?v=1.125.0" defer></script>
+<script src="/leaks.js?v=1.125.0" defer></script>
+<script src="/invalid.js?v=1.125.0" defer></script>
+<script src="/validators.js?v=1.125.0" defer></script>
+<script src="/manifests.js?v=1.125.0" defer></script>
+<script src="/rtr-anomaly.js?v=1.125.0" defer></script>
+<script src="/rtr.js?v=1.125.0" defer></script>
+<script src="/status-checks.js?v=1.125.0" defer></script>
+<script src="/peek.js?v=1.125.0" defer></script>
+<script src="/now.js?v=1.125.0" defer></script>
+<script src="/footer.js?v=1.125.0" defer></script>
 </head>
 <body class="area-now">
 <a class="skip" href="#main">Skip to main content</a>
 <header class="wrap masthead">
   <div class="top">
-    <p class="back"><a class="brandlink" href="/" title="Back to ASPA Explorer"><img class="brand" src="/img/logo-mark.svg?v=1.124.0" alt="" width="40" height="40"><span>ASPA Explorer</span></a></p>
+    <p class="back"><a class="brandlink" href="/" title="Back to ASPA Explorer"><img class="brand" src="/img/logo-mark.svg?v=1.125.0" alt="" width="40" height="40"><span>ASPA Explorer</span></a></p>
     <nav class="topnav" aria-label="Main"><a class="sect a-look" href="/network.html">Look up</a><a class="sect a-adopt" href="/statistics.html">Adoption</a><a class="sect a-now" href="/now.html" aria-current="page">Right now</a><a class="sect a-inc" href="/incidents.html">Incidents</a><a class="minor" href="/guide.html">Guide</a><a class="minor" href="/examples.html">Examples</a><a class="minor" href="/api.html">API</a><a class="minor" href="/status.html">Status</a></nav>
   </div>
   <div class="pagetop">
@@ -174,11 +174,22 @@
       </section>
       <p class="hint">Typical values (medians). <a href="/guide.html#manifests">How they are measured</a>.</p>
     </div>
+    <div id="mft-last" hidden>
+      <h3 class="subhead">If nothing new arrived from now on</h3>
+      <p class="hint">A validator receives nothing new when the repositories stop, when somebody keeps it from reaching them, or when its own network is cut off. It goes on with the copy it has, until the manifests expire. An ASPA counts until the first manifest above it expires: the one of its CA, or the one of a CA higher up. The table says how many ASPAs would still count after each time.</p>
+      <section class="card table-wrap" tabindex="0" aria-label="Table of the ASPAs that would still count after some time with nothing new">
+        <table class="checks live">
+          <caption class="sr-only">ASPAs that would still count after some time with no new manifest, by who runs the CA</caption>
+          <thead><tr id="mft-last-head"><th scope="col">CA run by</th><th scope="col" class="num">ASPAs now</th></tr></thead>
+          <tbody id="mft-last-rows"></tbody>
+        </table>
+      </section>
+    </div>
     <section class="card pad prose" aria-labelledby="mft-security">
       <h3 id="mft-security">What signing again protects, and what it does not</h3>
       <p>A signature says who made an object, not whether it is the latest one. A manifest that expires, and is signed again, is what tells a validator that its copy is recent. For how long it is valid is a choice between two risks.</p>
       <h4>A long validity: an old copy can pass for the current one</h4>
-      <p>Whoever runs a repository, or sits on the way to it, cannot forge a manifest, but can hold back the new one and keep serving the old (<a href="https://www.rfc-editor.org/rfc/rfc7132.html#section-4.4" target="_blank" rel="noopener">RFC 7132, section 4.4<span class="sr-only"> (opens in a new tab)</span></a>, for the repository; <a href="https://www.rfc-editor.org/rfc/rfc8182.html#section-4.3" target="_blank" rel="noopener">RFC 8182, section 4.3<span class="sr-only"> (opens in a new tab)</span></a>, for the way). A validator has to refuse a manifest older than the one it has, because the number and the date have to grow (<a href="https://www.rfc-editor.org/rfc/rfc9286.html#section-4.2.1" target="_blank" rel="noopener">RFC 9286, section 4.2.1<span class="sr-only"> (opens in a new tab)</span></a>). But when nothing newer arrives, it sees nothing wrong until that one expires: the same section of RFC 7132 leaves each CA to weigh that risk against the work. Until then a withdrawn ASPA stays in use and a new one stays unseen. With ASPA this can even turn a good route Invalid: a customer adds a provider, the validator still has the list without it, and the routes through the new provider fail the check.<span id="mft-long"></span></p>
+      <p>Whoever runs a repository, or sits on the way to it, cannot forge a manifest, but can hold back the new one and keep serving the old (<a href="https://www.rfc-editor.org/rfc/rfc7132.html#section-4.4" target="_blank" rel="noopener">RFC 7132, section 4.4<span class="sr-only"> (opens in a new tab)</span></a>, for the repository; <a href="https://www.rfc-editor.org/rfc/rfc8182.html#section-4.3" target="_blank" rel="noopener">RFC 8182, section 4.3<span class="sr-only"> (opens in a new tab)</span></a>, for the way). A validator has to refuse a manifest older than the one it has, because the number and the date have to grow (<a href="https://www.rfc-editor.org/rfc/rfc9286.html#section-4.2.1" target="_blank" rel="noopener">RFC 9286, section 4.2.1<span class="sr-only"> (opens in a new tab)</span></a>). Not every validator does it yet: Fort uses the last manifest that it fetched, even when it is older (<a href="https://nicmx.github.io/FORT-validator/CVE.html#cve-2024-56170" target="_blank" rel="noopener">CVE-2024-56170<span class="sr-only"> (opens in a new tab)</span></a>; its developers plan the fix for version 2.0.0). And when nothing newer arrives, no validator sees anything wrong until the manifest that it has expires: the same section of RFC 7132 leaves each CA to weigh that risk against the work. Until then a withdrawn ASPA stays in use and a new one stays unseen. With ASPA this can even turn a good route Invalid: a customer adds a provider, the validator still has the list without it, and the routes through the new provider fail the check.<span id="mft-long"></span></p>
       <h4>A short validity: little time to repair</h4>
       <p>When a CA or its repository stops, its manifests expire, and the validators stop using what they list (<a href="https://www.rfc-editor.org/rfc/rfc9286.html#section-6.3" target="_blank" rel="noopener">RFC 9286, sections 6.3<span class="sr-only"> (opens in a new tab)</span></a> and <a href="https://www.rfc-editor.org/rfc/rfc9286.html#section-6.6" target="_blank" rel="noopener">6.6<span class="sr-only"> (opens in a new tab)</span></a>). Most routes then fall back to NotFound, for the ROAs, and to Unknown, for the ASPAs: the traffic goes on, and nobody is told. Some can become Invalid, when a ROA of another CA still covers the prefix for another origin. The time left when a manifest is signed again is the least that there is to notice the fault and repair it.<span id="mft-left"></span> It is also how long an attacker has to hold out: the <a href="https://www.usenix.org/conference/usenixsecurity22/presentation/hlavacek" target="_blank" rel="noopener">Stalloris attack<span class="sr-only"> (opens in a new tab)</span></a> (2022) kept the validators from fetching until the objects expired, and the protection was off.</p>
       <h4>Signed by a machine, every day</h4>

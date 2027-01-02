@@ -43,7 +43,7 @@ export function manifestEnd(b) {
   if (tag !== 0xa0) throw new Error('no content');
   return tlv(b, start)[2];
 }
-// number: in hexadecimal; from, to: thisUpdate and nextUpdate, in seconds; roa, asa: how many it lists; content: a hash of the list
+// number: in hexadecimal; from, to: thisUpdate and nextUpdate, in seconds; roa, asa, cer: how many it lists; content: a hash of the list
 // without the CRL, which is issued with every manifest, so that two manifests of the same objects have the same one
 export function parseManifest(b) {
   const at = b.indexOf(OID);
@@ -62,16 +62,16 @@ export function parseManifest(b) {
   if (f[0][0] === 0xa0) f.shift();                                 // the version, when it is written
   const [num, from, to, , list] = f;
   const text = (x) => d.toString('latin1', x[1], x[2]);
-  const names = []; let roa = 0, asa = 0;
+  const names = []; let roa = 0, asa = 0, cer = 0;
   for (let i = list[1]; i < list[2];) {
     const [, s, e] = tlv(d, i); const [, ns, ne] = tlv(d, s);
     const name = d.toString('latin1', ns, ne).toLowerCase();
-    if (name.endsWith('.roa')) roa++; else if (name.endsWith('.asa')) asa++;
+    if (name.endsWith('.roa')) roa++; else if (name.endsWith('.asa')) asa++; else if (name.endsWith('.cer')) cer++;
     if (!name.endsWith('.crl')) names.push(d.toString('hex', s, e));
     i = e;
   }
   return {
-    number: d.toString('hex', num[1], num[2]).replace(/^0+(?=.)/, ''), from: time(from[0], text(from)), to: time(to[0], text(to)), roa, asa,
+    number: d.toString('hex', num[1], num[2]).replace(/^0+(?=.)/, ''), from: time(from[0], text(from)), to: time(to[0], text(to)), roa, asa, cer,
     content: createHash('sha256').update(names.sort().join('\n')).digest('hex').slice(0, 16),
   };
 }
@@ -148,6 +148,10 @@ function merged(days, ids) {
   return o;
 }
 
+// What would be left of the ASPAs and of the ROAs after these hours, if the validator received nothing new from now on. An object counts
+// while all the manifests above it are valid: `ends` is when the first of them expires (chain(), below)
+export const AFTER = [12, 24, 48, 72, 168];
+
 // The bands of the chart, in hours: up to a day, and so on
 export const BANDS = [24.5, 48.5, 72.5, 168.5, Infinity];
 export function summarise(rows, days, { now, since, top = [], counts = null }) {
@@ -160,6 +164,7 @@ export function summarise(rows, days, { now, since, top = [], counts = null }) {
       valid_hours: { p5: hours(quantile(w, 0.05)), median: hours(quantile(w, 0.5)), p95: hours(quantile(w, 0.95)) },
       left_hours: { p5: hours(quantile(left, 0.05)), median: hours(quantile(left, 0.5)) },
       reissued: { seen: re.n, same_objects: re.same, after_expiry: re.lapsed, left_hours: { p5: fromBins(re.left, 0.05), median: fromBins(re.left, 0.5) }, every_hours: fromBins(re.gap, 0.5) },
+      nothing_new: AFTER.map((h) => { const l = list.filter((r) => (r.ends ?? r.to) > now + h * HOUR), of = (k) => l.reduce((s, r) => s + r[k], 0); return { after_hours: h, aspas: of('asa'), roas: of('roa') }; }),
     };
   };
   const bands = BANDS.map((b, i) => {
@@ -191,8 +196,25 @@ function* walk(dir) {
     if (e.isDirectory()) yield* walk(p); else if (e.isFile()) yield p;
   }
 }
+// When each manifest stops counting with nothing new: at its own nextUpdate, or at that of a manifest above it, when it comes first.
+// A CA is below the one that published its certificate, which names its manifest; `below(row)` gives the manifests named in the files
+// that the row lists. Adds `ends` to the rows.
+export function chain(rows, below) {
+  const by = new Map(rows.map((r) => [r.uri, r])), above = new Map();
+  for (const r of rows) if (r.cer) for (const uri of below(r)) if (uri !== r.uri && by.has(uri)) { if (!above.has(uri)) above.set(uri, new Set()); above.get(uri).add(r); }
+  const ends = (r, seen) => {
+    if (r.ends !== undefined) return r.ends;
+    if (seen.has(r)) return r.to;                                  // two CAs that name each other: never seen, but the files are of others
+    seen.add(r);
+    const up = [...(above.get(r.uri) || [])].map((p) => ends(p, seen));
+    return (r.ends = up.length ? Math.min(r.to, Math.max(...up)) : r.to);
+  };
+  for (const r of rows) ends(r, new Set());
+  return rows;
+}
+const named = (path) => new Set([...readFileSync(path).toString('latin1').matchAll(/rsync:\/\/((?:(?!rsync:\/\/)[\x21-\x7e])+?\.mft)/g)].map((m) => m[1]));
 export function readStore(dir) {
-  const best = new Map(), top = []; let failed = 0;
+  const best = new Map(), paths = new Map(), top = []; let failed = 0;
   for (const p of walk(dir)) {
     const rel = p.slice(dir.length).replace(/^\/+/, '');
     if (rel.startsWith('ta/') && rel.endsWith('.cer')) {
@@ -204,10 +226,10 @@ export function readStore(dir) {
     if (!uri) continue;
     try {
       const m = readManifest(p);
-      if (m && (!best.has(uri) || m.from > best.get(uri).from)) best.set(uri, { uri, ...m });
+      if (m && (!best.has(uri) || m.from > best.get(uri).from)) { best.set(uri, { uri, ...m }); paths.set(uri, p); }
     } catch (err) { if (failed++ < 5) console.error(`${uri}: ${err.message}`); }
   }
-  return { rows: [...best.values()], top: top.sort((a, b) => a.ta.localeCompare(b.ta)), failed };
+  return { rows: chain([...best.values()], (r) => named(paths.get(r.uri))), top: top.sort((a, b) => a.ta.localeCompare(b.ta)), failed };
 }
 
 async function main([dir, out, stateFile]) {

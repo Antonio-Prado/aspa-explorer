@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "ASPA Explorer API",
-    "version": "1.124.0",
+    "version": "1.125.0",
     "description": "ASPA objects validated by Routinator at rpki.ping6.it, their history and quality, for any AS. Open data, read-only, no key. Best effort, with no guarantee of any kind: the data can be late, incomplete or wrong, and whoever uses it is expected to check it on their own.",
     "contact": {
       "email": "antonio.prado@dei.unipd.it"
@@ -1186,6 +1186,25 @@
                           },
                           "description": "the manifests seen signed again since reissues_since",
                           "additionalProperties": true
+                        },
+                        "nothing_new": {
+                          "type": "array",
+                          "description": "what would still count if the validator received nothing new from the time of the file on: an object counts until the first manifest above it expires, its own CA's or that of a CA higher up",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "after_hours": {
+                                "type": "integer"
+                              },
+                              "aspas": {
+                                "type": "integer"
+                              },
+                              "roas": {
+                                "type": "integer"
+                              }
+                            },
+                            "additionalProperties": true
+                          }
                         }
                       },
                       "additionalProperties": true
@@ -1301,6 +1320,25 @@
                             },
                             "description": "the manifests seen signed again since reissues_since",
                             "additionalProperties": true
+                          },
+                          "nothing_new": {
+                            "type": "array",
+                            "description": "what would still count if the validator received nothing new from the time of the file on: an object counts until the first manifest above it expires, its own CA's or that of a CA higher up",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "after_hours": {
+                                  "type": "integer"
+                                },
+                                "aspas": {
+                                  "type": "integer"
+                                },
+                                "roas": {
+                                  "type": "integer"
+                                }
+                              },
+                              "additionalProperties": true
+                            }
                           }
                         },
                         "description": "one for each of those who run the CAs",

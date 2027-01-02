@@ -29,7 +29,7 @@
     const d = Math.round(h / 24 * 10) / 10;
     return some(d >= 10 ? Math.round(d) : d, 'day', 'days');
   };
-  const pct = (a, b) => { const p = a / b * 100; return `${p > 99 && a < b ? 'over 99' : Math.round(p)}%`; };
+  const pct = (a, b) => { const p = a / b * 100; return `${p > 99 && a < b ? 'over 99' : p < 1 && a ? 'under 1' : Math.round(p)}%`; };
   const sub = (text) => el('span', { class: 'hint block', text });
 
   function row(g) {
@@ -44,6 +44,12 @@
       el('td', {}, enough ? span(r.left_hours.median) : '–', enough && r.left_hours.p5 !== null && r.left_hours.p5 !== r.left_hours.median ? sub(`1 in 20 with ${r.left_hours.p5 < 1 ? 'less than an hour' : `${span(r.left_hours.p5)} or less`}`) : null));
   }
 
+  // the ASPAs that would be left after some hours without a new manifest, for a group or for all of them
+  const left = (name, g, last) => el('tr', {},
+    el('th', { scope: 'row' }, name),
+    el('td', { class: 'num', text: fmt.format(g.aspas) }),
+    ...last.map((h) => el('td', { class: 'num', text: pct(g.nothing_new.find((x) => x.after_hours === h).aspas, g.aspas) })));
+
   function show(d) {
     const t = d.total, c = d.counts, re = t.reissued, old = Date.now() - Date.parse(d.generated) > 6 * 3600e3;
     $('mft-sub').textContent = `The manifests that the Routinator of this site holds, read ${when(d.generated)}${old ? ' (this is hours ago: the numbers are late)' : ''}. They list ${fmt.format(t.aspas)} ASPAs and ${fmt.format(t.roas)} ROAs.`;
@@ -55,6 +61,13 @@
       tile('Valid for, typically', span(t.valid_hours.median), `most from ${span(t.valid_hours.p5)} to ${span(t.valid_hours.p95)}`),
       tile('Signed again', re.seen ? fmt.format(re.seen) : '–', re.seen ? `times since ${when(d.reissues_since)}` : 'the count has just begun'));
     $('mft-rows').replaceChildren(...d.groups.filter((g) => g.manifests).map(row));
+
+    if (t.nothing_new && t.aspas) {
+      const last = t.nothing_new.map((x) => x.after_hours);
+      $('mft-last-head').append(...last.map((h) => el('th', { scope: 'col', class: 'num' }, 'After', el('br'), h <= 24 ? some(h, 'hour', 'hours') : some(h / 24, 'day', 'days'))));
+      $('mft-last-rows').replaceChildren(...d.groups.filter((g) => g.aspas).map((g) => left(g.name, g, last)), left('All of them', t, last));
+      $('mft-last').hidden = false;
+    }
 
     const long = d.bands.filter((b) => b.up_to_hours === null || b.up_to_hours > 72).reduce((s, b) => s + b.aspas, 0);
     if (t.aspas) $('mft-long').textContent = ` Today ${fmt.format(long)} of the ${fmt.format(t.aspas)} ASPAs (${pct(long, t.aspas)}) are in manifests that are valid for more than three days.`;

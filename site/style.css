@@ -537,6 +537,7 @@ table.nb th.num, table.nb td.num { text-align: right; font-variant-numeric: tabu
 .opts input[type="checkbox"] { width: auto; margin: 0; }
 table.live tbody th[scope="row"] { text-transform: none; letter-spacing: 0; font-family: inherit; font-size: inherit; font-weight: 600; color: inherit; text-align: left; }
 table.live thead th { white-space: nowrap; }
+#mft-last .hint + .table-wrap { margin-top: 0.75rem; }
 .topnav a[aria-current="page"] { text-decoration: underline; text-underline-offset: 4px; }
 .top .back { margin-bottom: 0.75rem; }
 .topnav { display: flex; flex-wrap: wrap; }

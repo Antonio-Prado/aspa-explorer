@@ -4,7 +4,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'nod
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
-import { parseManifest, manifestEnd, groupOf, quantile, reissues, addReissues, summarise, parseCounts, readStore, keyOf, KEEP_DAYS } from './build-manifests.mjs';
+import { parseManifest, manifestEnd, groupOf, quantile, reissues, addReissues, summarise, parseCounts, readStore, keyOf, chain, KEEP_DAYS } from './build-manifests.mjs';
 
 let passed = 0;
 const test = (name, fn) => { fn(); passed++; console.log('ok  ', name); };
@@ -28,7 +28,7 @@ const T = Date.parse('2027-01-02T12:00:00Z') / 1000, H = 3600;
 
 test('the fields of a manifest: number, dates, and what it lists', () => {
   const m = parseManifest(mft({ number: [0, 0xff, 1], from: T, to: T + 24 * H, files: [['a.roa', 1], ['B.ASA', 2], ['c.asa', 3], ['d.cer', 4], ['x.crl', 5]] }));
-  assert.deepEqual([m.number, m.from, m.to, m.roa, m.asa], ['ff01', T, T + 24 * H, 1, 2]);
+  assert.deepEqual([m.number, m.from, m.to, m.roa, m.asa, m.cer], ['ff01', T, T + 24 * H, 1, 2, 1]);
   assert.deepEqual(parseManifest(mft({ from: T, to: T + H, version: true, pieces: true })).to, T + H);          // the version written, the content in pieces
   assert.equal(parseManifest(Buffer.from('a store file without a manifest')), null);
   assert.equal(manifestEnd(Buffer.from('nothing')), null);
@@ -96,6 +96,19 @@ test('the summary: only what is valid now, the bands, the trust anchors', () => 
   assert.equal(quantile([1, 2, 3, 4], 0.5), 3);
 });
 
+test('with nothing new, an object lasts until the first manifest above it expires', () => {
+  const ta = row('rpki.ripe.net/ta.mft', T, T + 900 * H, { cer: 1 }), mid = row('rpki.ripe.net/mid.mft', T, T + 20 * H, { cer: 2 });
+  const own = row('x.example/own.mft', T, T + 100 * H, { asa: 3, roa: 1 }), short = row('rpki.ripe.net/short.mft', T, T + 13 * H, { asa: 2 }), alone = row('y.example/alone.mft', T, T + 50 * H, { asa: 1 });
+  const below = { [ta.uri]: [ta.uri, mid.uri], [mid.uri]: [own.uri, short.uri, 'never.example/seen.mft'] };
+  const rows = chain([own, short, alone, mid, ta], (r) => below[r.uri]);
+  assert.deepEqual(rows.map((r) => (r.ends - T) / H), [20, 13, 50, 20, 900]);            // own.mft is valid for 100 hours, the CA above it for 20
+  const s = summarise(rows, {}, { now: T, since: 'x' });
+  assert.deepEqual(s.total.nothing_new.map((x) => [x.after_hours, x.aspas, x.roas]), [[12, 6, 1], [24, 1, 0], [48, 1, 0], [72, 0, 0], [168, 0, 0]]);
+  assert.deepEqual(s.groups.find((g) => g.id === 'delegated').nothing_new.map((x) => x.aspas), [4, 1, 1, 0, 0]);
+  const a = row('a.example/a.mft', T, T + 5 * H, { cer: 1 }), b = row('b.example/b.mft', T, T + 9 * H, { cer: 1 });
+  assert.deepEqual(chain([a, b], (r) => [r === a ? b.uri : a.uri]).map((r) => (r.ends - T) / H), [5, 5]);      // two that name each other: it ends
+});
+
 test('the numbers of Routinator by state', () => {
   const line = (ta, type, state, n) => `routinator_ta_objects_total{name="${ta}", type="${type}", state="${state}"} ${n}`;
   assert.deepEqual(parseCounts([line('ripe', 'manifest', 'valid', 10), line('arin', 'manifest', 'valid', 5), line('arin', 'manifest', 'missing', 2), line('arin', 'roa', 'valid', 99)].join('\n')), { valid: 15, invalid: 0, missing: 2, stale: 0, premature: 0 });
@@ -110,13 +123,14 @@ test('the store on disk, twice: the best copy of each manifest, the failed point
     const head = Buffer.from('\x02\0\0\0Wrsync://rpki.ripe.net/repository/a.mft', 'latin1');
     put('rrdp/rrdp.ripe.net/0a/rsync/rpki.ripe.net/repository/a.mft', Buffer.concat([head, mft({ from: now - 8 * H, to: now + 16 * H, files: many })]));   // longer than the first read
     put('rsync/rpki.ripe.net/repository/a.mft', mft({ from: now - 20 * H, to: now + 4 * H }));                     // an older copy
+    put('rrdp/rrdp.ripe.net/0a/rsync/rpki.ripe.net/repository/up.mft', Buffer.concat([mft({ from: now - H, to: now + 5 * H, files: [['a.cer', 1], ['x.crl', 2]] }), Buffer.from('..rsync://rpki.ripe.net/repository/..rsync://rpki.ripe.net/repository/a.mft0..', 'latin1')]));   // the CA above, with its certificate
     put('rrdp/x.example/0b/rsync/x.example/repo/b.mft', Buffer.from('a point that never had a valid manifest'));
     put('ta/https/rrdp.arin.net/0c.cer', Buffer.from('..rsync://rpki.arin.net/repository/..rsync://rpki.arin.net/repository/ta.mft0..', 'latin1'));
     const s = readStore(join(dir, 'stored'));
-    assert.deepEqual(s.rows.map((r) => [r.uri, r.roa, r.from]), [['rpki.ripe.net/repository/a.mft', 900, now - 8 * H]]);
+    assert.deepEqual(s.rows.map((r) => [r.uri, r.roa, r.from, r.to, r.ends]).sort(), [['rpki.ripe.net/repository/a.mft', 900, now - 8 * H, now + 16 * H, now + 5 * H], ['rpki.ripe.net/repository/up.mft', 0, now - H, now + 5 * H, now + 5 * H]]);
     assert.deepEqual(s.top, [{ ta: 'ARIN', uri: 'rpki.arin.net/repository/ta.mft' }]);
     const run = () => execFileSync(process.execPath, [join(dirname(new URL(import.meta.url).pathname), 'build-manifests.mjs'), join(dir, 'stored'), join(dir, 'out.json'), join(dir, 'state.json')], { env: { ...process.env, METRICS: '' }, encoding: 'utf8' });
-    assert.match(run(), /: 1 manifests, 0 not read, 0 issued again/);
+    assert.match(run(), /: 2 manifests, 0 not read, 0 issued again/);
     put('rrdp/rrdp.ripe.net/0a/rsync/rpki.ripe.net/repository/a.mft', mft({ from: now, to: now + 24 * H, files: many }));
     assert.match(run(), /, 1 issued again/);
     const out = JSON.parse(readFileSync(join(dir, 'out.json'), 'utf8'));
